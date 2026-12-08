@@ -89,7 +89,7 @@ docs: схема ранжирования в architecture.md
 ## CI/CD
 | Workflow | Когда запускается | Что делает |
 | --- | --- | --- |
-| [CI](.github/workflows/ci.yml) | каждый PR и push в `master` | поиск секретов (gitleaks); если есть `pyproject.toml` — `ruff check`, `ruff format --check`, `pytest`; если есть `frontend/package.json` — `bun run ci`; если есть `Dockerfile` — сборка образа. Итог — проверка `ci-ok` |
+| [CI](.github/workflows/ci.yml) | каждый PR и push в `master` | поиск секретов (gitleaks); если есть `pyproject.toml` — `ruff check`, `ruff format --check`, `pytest`; если есть `frontend/package.json` — `bun run ci`; если есть `scraper/requirements.txt` — ruff и тесты скрапера; если есть `Dockerfile` — сборка образа. Итог — проверка `ci-ok` |
 | [PR rules](.github/workflows/pr-rules.yml) | открытие и правка PR | имя ветки и заголовок PR. Итог — проверка `pr-rules` |
 | [CD](.github/workflows/cd.yml) | push в `master` (то есть после merge) | образ в `ghcr.io/crows-from-hse/yandex-games-recommender`; если настроен стенд — деплой по SSH |
 

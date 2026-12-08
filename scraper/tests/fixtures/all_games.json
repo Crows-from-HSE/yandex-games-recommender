@@ -1,0 +1,7 @@
+{"items": [
+ {"developer": {"name": "CodeThisLab", "id": 13}, "categoryIDs": [10, 5], "title": "Кикер", "appSlug": "kiker-96247", "appID": 96247, "ratingCount": 566, "rating": 3.9,
+  "media": {"cover": {"prefix-url": "https://avatars.mds.yandex.net/get-games/1/cover/", "mainColor": "#CD7308"}, "icon": {"prefix-url": "https://avatars.mds.yandex.net/get-games/1/icon/", "mainColor": "#52BD00"}, "videos": []},
+  "tagIDs": [58, 60, 67], "gqRating": 40, "features": {"age_rating": "6+", "user_data_required": true}},
+ {"developer": {"name": "Vizor Apps LTD", "id": 80428}, "categoryIDs": [5, 137, 6], "title": "Клондайк: Пропавшая Экспедиция", "appSlug": "klondaik-propavshaia-ekspeditsiia-457893", "appID": 457893, "ratingCount": 5450, "rating": 4.2,
+  "media": {}, "tagIDs": [57], "gqRating": 84, "features": {"age_rating": "12+"}}
+], "pageID": 1, "totalPages": 205}

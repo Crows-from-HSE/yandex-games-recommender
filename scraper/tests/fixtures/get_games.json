@@ -1,0 +1,9 @@
+{"games": [
+ {"developer": {"name": "CodeThisLab", "id": 13}, "categoryIDs": [10, 5], "title": "Кикер", "appSlug": "kiker-96247", "appID": 96247, "ratingCount": 566, "rating": 3.9,
+  "url": "https://app-96247.games.s3.yandex.net/96247/x/index.html", "categoriesNames": ["kids", "casual"],
+  "description": "Вы можете играть против бота или сразиться с другом.", "instruction": "Клавиши W и S.", "seoDescription": "Настольный футбол",
+  "media": {"cover": {"prefix-url": "https://avatars.mds.yandex.net/get-games/1/cover/"}, "icon": {"prefix-url": "https://avatars.mds.yandex.net/get-games/1/icon/"}},
+  "features": {"languages": ["ru", "en", "tr"], "age_rating": "6+"},
+  "tagIDs": [58, 60, 67], "score": {"1": 94, "2": 25, "3": 54, "4": 45, "5": 348}, "gqRating": 40, "firstPublished": 1551890629,
+  "extraFeatures": {"leaderboards": true, "purchases": false}}
+]}

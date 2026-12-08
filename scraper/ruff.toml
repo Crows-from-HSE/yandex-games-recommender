@@ -1,0 +1,6 @@
+# Скрапер живёт отдельно от сервиса (свой requirements.txt, Python 3.11+), правила те же, что в CONTRIBUTING.md.
+line-length = 120
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC"]

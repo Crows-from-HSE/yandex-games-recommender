@@ -1,0 +1,5 @@
+{"leaderboard": {"name": "leaderboardfoosball", "appID": 96247}, "ranges": [{"start": 0, "size": 20}], "userRank": 0, "entries": [
+ {"score": 9200, "rank": 1, "player": {"publicName": "Игрок", "avatarID": "0/0-0", "profile": {"isPublic": true, "nickname": "TestNick1", "displayName": "Игрок"}}, "formattedScore": "9200"},
+ {"score": 5700, "rank": 6, "player": {"publicName": "Инкогнито 7405", "avatarID": "0/0-0"}, "formattedScore": "5700"},
+ {"score": 100, "rank": 7, "player": {"publicName": "Скрытый", "profile": {"isPublic": false, "nickname": "Hidden1"}}, "formattedScore": "100"}
+]}

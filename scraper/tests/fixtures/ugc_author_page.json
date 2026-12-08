@@ -1,0 +1,11 @@
+{"feedbackCounters": {"softReviews": 2, "allReviews": 9},
+ "userInfo": {"reviewsCount": 9},
+ "career": {"professions": [{"id": "UGC_CITY_EXPERT", "level": 5}, {"id": "UGC_GAMER", "level": 3}]},
+ "view": {"count": 9, "views": [
+  {"id": "rev-1", "type": "/ugc/review", "time": 1795776519414, "text": "игра постоянно слетает", "rating": {"max": 5, "val": 1},
+   "reactions": {"likesCount": 0, "dislikesCount": 0}, "textLanguage": "RU", "reviewTab": "Soft",
+   "object": {"title": "Клондайк: Пропавшая Экспедиция", "type": "Soft", "id": "ygs457893", "mergedIds": ["ygs457893"]}},
+  {"id": "rev-3", "type": "/ugc/review", "time": 1790977144703, "text": "не с Яндекс Игр", "rating": {"max": 5, "val": 4},
+   "reactions": {}, "textLanguage": "RU", "reviewTab": "Soft",
+   "object": {"title": "Какое-то приложение", "type": "Soft", "id": "ruw932317"}}
+ ]}}
