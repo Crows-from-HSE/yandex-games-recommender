@@ -113,3 +113,15 @@ def test_quality_is_bayesian_average(rec):
     r.games = [*r.games[:-3], {**r.games[-3], **one}, {**r.games[-2], **many}, {**r.games[-1], **bad}]
     z = r._quality_z()
     assert z[-2] > z[-3] > z[-1]
+
+
+def test_quality_floor_sinks_worst_games(rec, ranker):
+    r = copy.copy(rec)
+    r.ranker = ranker
+    r.diversity = r.ranker_diversity = r.developer_penalty = r.ranker_developer_penalty = 0
+    r.quality_weight = 0
+    first = r.next(liked=[PUZZLE_IDS[1]], k=1)[0].app_id
+    r.quality_z = np.zeros(len(r.games), dtype=np.float32)
+    r.quality_z[r.row[first]] = -5  # единственная плохая игра
+    r.quality_floor = 0.01
+    assert first not in [c.app_id for c in r.next(liked=[PUZZLE_IDS[1]], k=5)]

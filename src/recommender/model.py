@@ -45,9 +45,13 @@ RANKER_DEVELOPER_PENALTY = 1.0
 # (AUC 0,70 на отзывах против 0,54 у сходства по векторам, docs/dataset.md). К скору реранкера
 # прибавляется QUALITY_WEIGHT · стандартизованное байесовское среднее оценок игры: у игр с парой оценок
 # оно не верит крайностям, а у игр без оценок равно априорному (сырой рейтинг там 0 или шум).
-QUALITY_WEIGHT = 1.0
+QUALITY_WEIGHT = 0.5
 QUALITY_PRIOR = 4.0  # средняя оценка, к которой тянем игры с малым числом оценок
 QUALITY_PRIOR_VOTES = 20  # сколько «виртуальных» оценок у априорного среднего
+# «Отсев плохого»: игры из худших QUALITY_FLOOR по качеству опускаются вниз выдачи, порядок остальных
+# решает реранкер. 0 — выключено.
+QUALITY_FLOOR = 0.0
+FLOOR_PENALTY = 10.0  # в единицах сырого скора реранкера (σ ≈ 0,8): ниже любого нормального кандидата
 
 
 @dataclass(frozen=True)
@@ -101,6 +105,7 @@ class Recommender:
         self.ranker_diversity = RANKER_DIVERSITY
         self.ranker_developer_penalty = RANKER_DEVELOPER_PENALTY
         self.quality_weight = QUALITY_WEIGHT
+        self.quality_floor = QUALITY_FLOOR
         self.row = {g["app_id"]: i for i, g in enumerate(games)}
         self._genre_title = {**meta.get("genre_titles", {}), **{g["name"]: g["title"] for g in genres}}
         names = sorted({n for g in games for n in g["genre_names"]})
@@ -292,14 +297,22 @@ class Recommender:
         if self.ranker is None:
             s[cand] = boosted[cand]
             return s
-        r = self.ranker.predict(features(self, ctx, cand, formula)) + self.quality_weight * self.quality_z[cand]
+        r = self.ranker.predict(features(self, ctx, cand, formula)) + self._quality(cand)
         s[cand] = (r - r.mean()) / (r.std() + 1e-9)  # одна шкала для MMR при любом наборе кандидатов
         return s
 
     def ranker_scores(self, ctx: Context, rows: np.ndarray) -> np.ndarray:
         """Скоры реранкера для любых игр, не только кандидатов (для проверки на явных оценках)."""
         formula = rank_scores(self.vectors, self.pop, ctx.liked, ctx.disliked, self.genre_seed(ctx.genres))
-        return self.ranker.predict(features(self, ctx, rows, formula)) + self.quality_weight * self.quality_z[rows]
+        return self.ranker.predict(features(self, ctx, rows, formula)) + self._quality(rows)
+
+    def _quality(self, rows: np.ndarray) -> np.ndarray:
+        """Поправка на качество к сырому скору реранкера: плавная прибавка и отсев худших."""
+        q = self.quality_weight * self.quality_z[rows]
+        if self.quality_floor:
+            threshold = np.quantile(self.quality_z, self.quality_floor)
+            q = q - FLOOR_PENALTY * (self.quality_z[rows] < threshold)
+        return q
 
     def _diversify(
         self, s: np.ndarray, recent: list[int], k: int, diversity: float, developer_penalty: float

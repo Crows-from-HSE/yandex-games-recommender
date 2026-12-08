@@ -279,6 +279,7 @@ def evaluate(
         "ranker_diversity",
         "ranker_developer_penalty",
         "quality_weight",
+        "quality_floor",
     )
     defaults = {p: getattr(rec, p) for p in params}
     defaults["ranker"] = model
