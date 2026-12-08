@@ -13,6 +13,7 @@ CONTENT_DIM = 256
 CF_DIM = 128
 NOISY_TAG_SHARE = 1 / 3  # теги у трети каталога и больше («бесплатные», «без скачивания») — SEO-шум
 META_WEIGHT = 1.5  # вес жанров и тегов относительно слов описания
+META_DIM = 64  # жанры и теги отдельно, когда текст — эмбеддинги модели
 
 
 def _svd(m: sp.spmatrix, dim: int) -> TruncatedSVD:
@@ -33,9 +34,18 @@ def genre_matrix(games: pd.DataFrame, genres: pd.DataFrame) -> tuple[np.ndarray,
 
 
 def content_vectors(
-    games: pd.DataFrame, genres: pd.DataFrame, tags: pd.DataFrame, dim: int = CONTENT_DIM
+    games: pd.DataFrame,
+    genres: pd.DataFrame,
+    tags: pd.DataFrame,
+    dim: int = CONTENT_DIM,
+    text_emb: np.ndarray | None = None,
+    meta_weight: float = META_WEIGHT,
 ) -> np.ndarray:
-    """TF-IDF по названию и описанию плюс жанры и теги, сжатые LSA до плотных нормированных векторов."""
+    """Контентные векторы игр: текст (название + описание) плюс жанры и теги.
+
+    Без text_emb текст — TF-IDF, всё вместе сжимается LSA. С text_emb (эмбеддинги предобученной модели,
+    строки в порядке games) текст берётся из них, а жанры и теги сжимаются LSA отдельно и приклеиваются.
+    """
     useful = tags[tags.games_count <= NOISY_TAG_SHARE * len(games)]
     tag_txt = useful.assign(t=lambda d: "tag_" + d.tag_id.astype(str)).groupby("app_id").t.agg(" ".join)
     genre_txt = genres.assign(t=lambda d: "genre_" + d.name).groupby("app_id").t.agg(" ".join)
@@ -44,6 +54,10 @@ def content_vectors(
     text = games.title.fillna("") + ". " + games.description.fillna("")
 
     small = len(games) < 1000  # на маленьком каталоге (тесты) частотные пороги выкинули бы всё
+    meta_m = TfidfVectorizer(token_pattern=r"\S+", min_df=1 if small else 2).fit_transform(meta)
+    if text_emb is not None:
+        meta_dense = normalize(_svd(meta_m, META_DIM).transform(meta_m))
+        return normalize(np.hstack([normalize(text_emb), meta_weight * meta_dense]))
     words = TfidfVectorizer(
         min_df=1 if small else 3,
         max_df=1.0 if small else 0.3,
@@ -51,8 +65,7 @@ def content_vectors(
         ngram_range=(1, 2),
         sublinear_tf=True,
     ).fit_transform(text)
-    meta_m = TfidfVectorizer(token_pattern=r"\S+", min_df=1 if small else 2).fit_transform(meta)
-    m = normalize(sp.hstack([words, META_WEIGHT * meta_m]).tocsr())
+    m = normalize(sp.hstack([words, meta_weight * meta_m]).tocsr())
     return normalize(_svd(m, dim).transform(m))
 
 
