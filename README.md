@@ -16,8 +16,36 @@
 - **Ранжирование** ещё не просмотренных игр по профилю.
 - **Сравнение с базовой выдачей:** показываем, чем персональная выдача лучше простой.
 
-## Статус
-Репозиторий подготовлен к хакатону, код появится после старта. Как мы работаем — [CONTRIBUTING.md](CONTRIBUTING.md).
+## Модуль рекомендаций
+Пакет [`src/recommender`](src/recommender): офлайн собирает векторы игр, онлайн по ответам игрока выбирает следующую карточку. Как и почему он устроен — [docs/dataset.md](docs/dataset.md).
+
+```bash
+uv sync
+uv run python -m recommender build       # CSV скрапера из data/export/ → artifacts/ (~10 с, 53 МБ)
+uv run python -m recommender evaluate    # персональная выдача против базовой (~1 мин)
+uv run python -m recommender demo --genres race --liked 272081
+```
+
+В бэкенде:
+
+```python
+from recommender import Recommender
+
+rec = Recommender.load("artifacts")          # один раз при старте, дальше — только numpy
+rec.onboarding_genres()                      # [{"name": "race", "title": "Гоночные игры", "games": 629}, ...]
+cards = rec.next(
+    liked=[272081], disliked=[96247],        # app_id из ответов игрока
+    genres=["race"],                         # выбор на онбординге, можно пустой
+    shown=[...],                             # всё, что игрок уже видел
+    k=1,
+    personal=True,                           # False — базовая выдача тем же интерфейсом
+)
+cards[0].to_dict()  # app_id, title, description, genres, image, play_url, score, because, because_title
+```
+
+`because_title` — игра из «интересно», на которую карточка похожа: для подписи «Потому что вам понравилась …». Если сходство слабое, поле пустое.
+
+Готовы скрапер ([scraper/](scraper/README.md)) и модуль рекомендаций; бэкенд, фронтенд и стенд — в работе. Как мы работаем — [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Лицензия
 [MIT](LICENSE)
