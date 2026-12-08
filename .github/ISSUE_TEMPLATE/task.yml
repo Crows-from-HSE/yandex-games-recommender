@@ -1,0 +1,37 @@
+name: Задача
+description: Новая задача в бэклог
+labels: []
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: Зачем
+      description: Что это даёт продукту или демо
+    validations:
+      required: true
+  - type: textarea
+    id: todo
+    attributes:
+      label: Что сделать
+      value: |
+        - [ ] 
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Готово, когда
+      description: Проверяемый результат
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Приоритет
+      description: Не забудь поставить такую же метку P0, P1 или P2
+      options:
+        - P0 — без этого нет демо
+        - P1 — заметно усиливает защиту
+        - P2 — если останется время
+    validations:
+      required: true

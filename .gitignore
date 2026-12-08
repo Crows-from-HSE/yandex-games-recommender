@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Секреты и локальные данные
+.env
+.env.*
+!.env.example
+data/
+*.sqlite3*
+
+# Редакторы и ОС
+.DS_Store
+.idea/
+.vscode/
+
+# Фронтенд
+node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/test-results/
+
+# Ноутбуки и артефакты моделей
+.ipynb_checkpoints/
+artifacts/
+
+# Служебные файлы ассистентов
+CLAUDE.md
+.claude/
+AGENTS.md

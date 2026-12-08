@@ -1,0 +1,46 @@
+# Проверяет имя ветки и заголовок PR по правилам из CONTRIBUTING.md.
+# Заголовок PR становится сообщением коммита в master (squash merge).
+name: PR rules
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: pr-rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  pr-rules:
+    name: pr-rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Имя ветки
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          prefixes='feat|feature|fix|bugfix|hotfix|core|docs|refactor|test|ci|build|chore|perf|style|release|spike|exp'
+          pattern="^($prefixes)/[a-z0-9][a-z0-9._/-]*$"
+          if [[ "$BRANCH" =~ $pattern || "$BRANCH" == revert-* ]]; then
+            echo "Ветка '$BRANCH' — ок"
+          else
+            echo "::error::Ветка '$BRANCH' не по правилам. Нужно <префикс>/<номер>-<описание>, например feat/7-ranker. Префиксы: ${prefixes//|/, }"
+            exit 1
+          fi
+
+      - name: Заголовок PR
+        if: always()
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          types='feat|fix|hotfix|core|docs|refactor|test|ci|build|chore|perf|style|revert'
+          pattern="^($types)(\([a-z0-9._/-]+\))?!?: .+"
+          if [[ "$TITLE" =~ $pattern || "$TITLE" == Revert\ \"* ]]; then
+            echo "Заголовок '$TITLE' — ок"
+          else
+            echo "::error::Заголовок '$TITLE' не по правилам. Нужно тип(область): описание, например feat(ml): профиль интересов. Типы: ${types//|/, }"
+            exit 1
+          fi
