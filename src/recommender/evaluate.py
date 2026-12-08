@@ -95,10 +95,13 @@ def session_protocol(rec: Recommender, tests: list[TestUser], personal: bool) ->
     return out
 
 
-def evaluate(ds: Dataset, users: int = 2000, session_users: int = 500, seed: int = 0) -> dict[str, pd.DataFrame]:
+def evaluate(
+    ds: Dataset, users: int = 2000, session_users: int = 500, seed: int = 0, **build_kwargs
+) -> dict[str, pd.DataFrame]:
+    """build_kwargs уходят в build: text_embeddings, parts, meta_weight."""
     t0 = time.time()
     train, tests = split(ds, users, seed)
-    rec = build(train)
+    rec = build(train, **build_kwargs)
     log.info("модель на %d обучающих игроках за %.0f с, тестовых %d", rec.meta["players"], time.time() - t0, len(tests))
     static, session = [], []
     for name, personal in (("базовая: популярность", False), ("персональная", True)):

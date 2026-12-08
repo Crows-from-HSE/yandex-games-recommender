@@ -1,4 +1,4 @@
-"""CLI: python -m recommender {build,evaluate,demo}."""
+"""CLI: python -m recommender {build,evaluate,embed,demo}."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("build", help="собрать артефакты из CSV скрапера")
     b.add_argument("--data", type=Path, default=DEFAULT_EXPORT, help="папка с CSV скрапера")
     b.add_argument("--out", type=Path, default=DEFAULT_ARTIFACTS)
+    b.add_argument("--text-embeddings", type=Path, default=None, help="папка модели из embed вместо TF-IDF")
 
     e = sub.add_parser("evaluate", help="офлайн-сравнение персональной и базовой выдачи")
     e.add_argument("--data", type=Path, default=DEFAULT_EXPORT)
@@ -27,6 +28,15 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--session-users", type=int, default=500, help="из них — для session")
     e.add_argument("--seed", type=int, default=0)
     e.add_argument("--out", type=Path, default=None, help="куда сохранить таблицы в JSON")
+    e.add_argument("--text-embeddings", type=Path, default=None, help="папка модели из embed вместо TF-IDF")
+    e.add_argument("--parts", choices=["hybrid", "content", "cf"], default="hybrid")
+    e.add_argument("--meta-weight", type=float, default=None, help="вес жанров и тегов в контентных векторах")
+
+    m = sub.add_parser("embed", help="эмбеддинги описаний моделью предложений, с продолжением после прерывания")
+    m.add_argument("--data", type=Path, default=DEFAULT_EXPORT)
+    m.add_argument("--model", default="intfloat/multilingual-e5-base")
+    m.add_argument("--out-dir", type=Path, default=Path("data/embeddings"))
+    m.add_argument("--batch-size", type=int, default=32)
 
     d = sub.add_parser("demo", help="первые карточки по жанрам и лайкам, для проверки артефактов")
     d.add_argument("--artifacts", type=Path, default=DEFAULT_ARTIFACTS)
@@ -41,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "build":
         from .build import build
 
-        rec = build(load(args.data))
+        rec = build(load(args.data), text_embeddings=args.text_embeddings)
         rec.save(args.out)
         logging.info("артефакты в %s: %d игр, векторы %s", args.out, len(rec.games), rec.vectors.shape)
     elif args.command == "evaluate":
@@ -49,7 +59,10 @@ def main(argv: list[str] | None = None) -> int:
 
         from .evaluate import evaluate
 
-        tables = evaluate(load(args.data), args.users, args.session_users, args.seed)
+        extra = {"text_embeddings": args.text_embeddings, "parts": args.parts}
+        if args.meta_weight is not None:
+            extra["meta_weight"] = args.meta_weight
+        tables = evaluate(load(args.data), args.users, args.session_users, args.seed, **extra)
         with pd.option_context("display.width", 200):
             for name, df in tables.items():
                 print(f"\n{name}\n{df.round(3).to_string(index=False)}")
@@ -57,6 +70,12 @@ def main(argv: list[str] | None = None) -> int:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             payload = {k: v.to_dict(orient="records") for k, v in tables.items()}
             args.out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif args.command == "embed":
+        from .embed import embed_resumable, model_dir, sentence_encoder, texts
+
+        games = load(args.data).games
+        encode, prefix = sentence_encoder(args.model, args.batch_size)
+        embed_resumable(games.app_id.to_numpy(), texts(games, prefix), encode, model_dir(args.out_dir, args.model))
     else:
         from .model import Recommender
 
