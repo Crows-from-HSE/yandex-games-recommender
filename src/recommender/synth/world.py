@@ -78,6 +78,11 @@ class Users:
     skill: np.ndarray
     strictness: np.ndarray
     genres: list[list[str]]  # что выбрали бы на онбординге
+    ids: np.ndarray | None = None  # глобальные номера игроков — для общих случайных чисел в подвыборках
+
+    def __post_init__(self) -> None:
+        if self.ids is None:
+            self.ids = np.arange(len(self.mobile))
 
     def __len__(self) -> int:
         return len(self.mobile)
@@ -85,7 +90,7 @@ class Users:
     def subset(self, idx: np.ndarray) -> Users:
         return Users(
             self.taste[idx], self.public_taste[idx], self.mobile[idx], self.ad_sensitivity[idx],
-            self.skill[idx], self.strictness[idx], [self.genres[i] for i in idx],
+            self.skill[idx], self.strictness[idx], [self.genres[i] for i in idx], self.ids[idx],
         )  # fmt: skip
 
 
@@ -164,18 +169,39 @@ def components(world: World, users: Users, u: np.ndarray, items: np.ndarray) -> 
     }
 
 
-def utility(world: World, users: Users, u: np.ndarray, items: np.ndarray, noise: bool = True) -> np.ndarray:
+def pair_noise(u: np.ndarray, items: np.ndarray, salt: int) -> np.ndarray:
+    """Стандартный нормальный шум, детерминированный для пары (игрок, игра): общие случайные числа.
+
+    Одна и та же пара получает одно и то же «настроение» в любом сценарии, поэтому парные сравнения
+    сценариев ловят разницу в 1 п.п. без шума от разных розыгрышей."""
+    x = (np.asarray(u, np.uint64) * np.uint64(0x9E3779B97F4A7C15)) ^ (
+        np.asarray(items, np.uint64) * np.uint64(0xBF58476D1CE4E5B9) + np.uint64(salt)
+    )
+    with np.errstate(over="ignore"):
+        for shift, mult in ((30, 0xBF58476D1CE4E5B9), (27, 0x94D049BB133111EB)):  # splitmix64
+            x = (x ^ (x >> np.uint64(shift))) * np.uint64(mult)
+        x ^= x >> np.uint64(31)
+    a = ((x >> np.uint64(11)).astype(np.float64) + 0.5) / 2.0**53
+    b = (((x * np.uint64(0x2545F4914F6CDD1D)) >> np.uint64(11)).astype(np.float64) + 0.5) / 2.0**53
+    return np.sqrt(-2 * np.log(a)) * np.cos(2 * np.pi * b)  # Бокс — Мюллер
+
+
+def utility(
+    world: World, users: Users, u: np.ndarray, items: np.ndarray, noise: bool = True, common: bool = False
+) -> np.ndarray:
+    """common=True — шум общий для пары (игрок, игра) во всех сценариях (для оценки), иначе — новый."""
     total = sum(components(world, users, u, items).values()) + world.like_shift
     if noise:
-        total = total + world.params.noise_sd * world.rng.standard_normal(len(u))
+        eps = pair_noise(users.ids[u], items, 1) if common else world.rng.standard_normal(len(u))
+        total = total + world.params.noise_sd * eps
     return total
 
 
-def appeal(world: World, users: Users, u: np.ndarray, items: np.ndarray) -> np.ndarray:
+def appeal(world: World, users: Users, u: np.ndarray, items: np.ndarray, common: bool = False) -> np.ndarray:
     """Что игрок видит на карточке: вкус по обложке и жанрам, рейтинг; техника и реклама не видны."""
     p = world.params
     taste = (users.taste[u] * world.taste[items]).sum(1) / world.taste_scale
-    noise = p.card_noise_sd * world.rng.standard_normal(len(u))
+    noise = p.card_noise_sd * (pair_noise(users.ids[u], items, 2) if common else world.rng.standard_normal(len(u)))
     return (
         p.card_taste_weight * taste + p.card_quality_weight * world.public_quality[items] + noise + world.interest_shift
     )

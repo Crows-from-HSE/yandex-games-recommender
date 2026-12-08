@@ -8,7 +8,7 @@ import pytest
 from recommender.synth import logs as platform_logs
 from recommender.synth.adaptive import Session, feedback
 from recommender.synth.calibrate import stats, within_user_auc
-from recommender.synth.learn import TASTE_REASON, Scenario, train
+from recommender.synth.learn import ADS_REASON, EXTRA, TASTE_REASON, Scenario, train
 from recommender.synth.world import appeal, calibrate_shifts, make_users, make_world, reason, utility
 
 N_ITEMS, N_USERS = 400, 600
@@ -63,20 +63,34 @@ def test_reason_is_worst_component_when_honest(toy):
     assert why.min() >= 0 and why.max() <= 4
 
 
-def test_feedback_mapping():
-    assert feedback(False, False, True, False, -1) == (1.0, 1.0, True)  # только «интересно»
-    assert feedback(True, False, False, False, -1) == (0.0, 0.3, True)  # пролистал — слабое «нет»
-    assert feedback(True, True, True, False, 1) == (0.0, 1.0, False)  # отказ из-за рекламы не учит вкус
-    assert feedback(True, True, True, False, TASTE_REASON) == (0.0, 1.0, True)
+def test_feedback_mapping(toy):
+    world, users = toy
+    rich = Scenario("t", outcome=True, telemetry=True, reasons=True, immediate=True, stars=True)
+    model, _ = train(world, users, platform_logs.generate(world, users, impressions=20), rich, epochs=5)
+    played = {"liked": 0, "minutes": 1.0, "quit30": True, "stars": 1}
+    assert feedback(Scenario("клики"), model, True, None, -1)[:2] == (1.0, 1.0)
+    label, weight, mask = feedback(rich, model, False, None, -1)  # пролистал — слабое «нет», только вкус
+    assert (label, weight, list(mask)) == (0.0, 0.3, [True, True, False, False])
+    label, _, mask = feedback(rich, model, True, played, ADS_REASON)
+    assert label < 0.5 and list(mask) == [False, True, True, False]  # «реклама» учит строгость и рекламу
+    assert list(feedback(rich, model, True, played, TASTE_REASON)[2]) == [True] * 4
+
+
+def test_play_model_reads_minutes_and_stars(toy):
+    world, users = toy
+    logs = platform_logs.generate(world, users, impressions=40, rate_base=0.5)
+    model, _ = train(world, users, logs, Scenario("t", outcome=True, stars=True), epochs=5)
+    assert model.like_from_play(60.0, False) > model.like_from_play(1.0, True)
+    assert model.like_from_play(5.0, False, stars=5) > model.like_from_play(5.0, False, stars=1)
 
 
 def test_training_learns_quality(toy):
     world, users = toy
     logs = platform_logs.generate(world, users, impressions=40, random_share=0.2)
     model, theta = train(world, users, logs, Scenario("t", outcome=True, telemetry=True), epochs=60)
-    assert theta.shape == (N_USERS, world.public_taste.shape[1])
+    assert theta.shape == (N_USERS, world.public_taste.shape[1] + EXTRA)
     assert np.corrcoef(model.item_bias, world.quality)[0, 1] > 0.3
-    assert model.telemetry_w[0] < 0  # реклама мешает
+    assert model.global_w[0] < 0  # реклама мешает
 
 
 def test_session_learns_with_true_vectors(toy):
@@ -85,9 +99,12 @@ def test_session_learns_with_true_vectors(toy):
     logs = platform_logs.generate(world, users, impressions=20)
     model, _ = train(world, users, logs, Scenario("t", outcome=True), epochs=20)
     oracle = copy.copy(model)
+    dim = world.taste.shape[1]
     oracle.item_vec = world.taste * (world.params.taste_weight / world.taste_scale)
-    oracle.genre_mean, oracle.taste_mean = {}, np.zeros(world.taste.shape[1])
-    oracle.taste_cov = np.eye(world.taste.shape[1]) / world.taste.shape[1]
+    oracle._x = None
+    oracle.genre_mean = {}
+    oracle.personal_mean = np.zeros(dim + EXTRA)
+    oracle.personal_cov = np.diag([1 / dim] * dim + [0.01] * EXTRA)
     rng = np.random.default_rng(0)
     rates = {}
     for update in (True, False):
@@ -103,3 +120,17 @@ def test_session_learns_with_true_vectors(toy):
                     sess.update(item, float(liked))
         rates[update] = np.mean(hits)
     assert rates[True] > rates[False]
+
+
+def test_common_noise_is_paired_and_standard(toy):
+    from recommender.synth.world import pair_noise
+
+    world, users = toy
+    a = pair_noise(np.arange(50000), np.arange(50000) % 97, 1)
+    assert abs(a.mean()) < 0.02 and abs(a.std() - 1) < 0.02
+    sub = users.subset(np.array([5, 7]))
+    u, i = np.array([0, 1]), np.array([3, 3])
+    same = utility(world, sub, u, i, common=True)
+    full = utility(world, users, np.array([5, 7]), i, common=True)
+    np.testing.assert_allclose(same, full)  # подвыборка — те же игроки, то же «настроение»
+    np.testing.assert_allclose(same, utility(world, sub, u, i, common=True))
