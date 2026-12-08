@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .data import COLLECTIONS
 from .rerank import Context, Ranker, features
 
 POP_WEIGHT = 1.0
@@ -98,7 +99,7 @@ class Recommender:
         self.ranker_developer_penalty = RANKER_DEVELOPER_PENALTY
         self.quality_weight = QUALITY_WEIGHT
         self.row = {g["app_id"]: i for i, g in enumerate(games)}
-        self._genre_title = {g["name"]: g["title"] for g in genres}
+        self._genre_title = {**meta.get("genre_titles", {}), **{g["name"]: g["title"] for g in genres}}
         names = sorted({n for g in games for n in g["genre_names"]})
         self._genre_rows = {
             n: np.array([i for i, g in enumerate(games) if n in g["genre_names"]], dtype=np.int64) for n in names
@@ -326,7 +327,7 @@ class Recommender:
             app_id=g["app_id"],
             title=g["title"],
             description=g["description"],
-            genres=[self._genre_title.get(n, n) for n in g["genre_names"]],
+            genres=[self._genre_title.get(n, n) for n in g["genre_names"] if n not in COLLECTIONS],
             image=g["image"],
             play_url=g["play_url"],
             score=score,

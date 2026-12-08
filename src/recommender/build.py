@@ -84,6 +84,7 @@ def build(
         "players": int(ds.plays.nickname.nunique()),
         "parts": parts,
         "text": str(text_embeddings.name) if text_embeddings else "tfidf",
+        "genre_titles": dict(ds.genres[["name", "title"]].drop_duplicates("name").itertuples(index=False)),
         "dims": {
             "content": 0 if content is None else int(content.shape[1]),
             "cf": 0 if cf is None else int(cf.shape[1]),

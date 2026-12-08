@@ -11,6 +11,8 @@ DEFAULT_EXPORT = Path("data/export")
 
 # Жанры каталога, которые не про вкус: служебные подборки и то, что не предлагаем на онбординге.
 SERVICE_GENRES = {"editors_choice", "new", "for_babies", "casino"}
+# Подборки каталога, а не жанры: на карточке не показываем.
+COLLECTIONS = {"editors_choice", "new"}
 
 GAME_COLUMNS = [
     "app_id", "title", "description", "developer_id", "rating", "rating_count", "age_rating",
