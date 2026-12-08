@@ -5,10 +5,10 @@ import pytest
 from yagames import db
 from yagames.progress import (
     CATALOG_REQUESTS,
+    PLAN,
     PRIOR,
     PRIOR_AUTHORS,
     PRIOR_PLAYERS,
-    PLAN,
     Monitor,
     _bar,
     _duration,
@@ -32,7 +32,10 @@ def setup(tmp_path):
 
 def test_status_formats():
     assert [_duration(s) for s in (45, 12 * 60 + 5, 3 * 3600 + 120, 50 * 3600)] == [
-        "45 с", "12 мин", "3 ч 02 мин", "2 д 2 ч",
+        "45 с",
+        "12 мин",
+        "3 ч 02 мин",
+        "2 д 2 ч",
     ]
     assert _bar(0) == "[" + "-" * 20 + "]"
     assert _bar(0.25) == "[" + "#" * 5 + "-" * 15 + "]"

@@ -77,7 +77,8 @@ def test_leaderboard_takes_only_public_profiles():
 
 def test_leaderboard_names_fall_back_to_english_title():
     assert parse_leaderboard_names(load("leaderboards_list.json")) == [
-        ("leaderboardfoosball", "Лучшие игроки"), ("weekly", "Weekly"),
+        ("leaderboardfoosball", "Лучшие игроки"),
+        ("weekly", "Weekly"),
     ]
 
 

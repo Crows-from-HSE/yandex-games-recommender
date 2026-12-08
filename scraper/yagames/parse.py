@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 PLAY_URL = "https://yandex.ru/games/app/{app_id}"
@@ -159,7 +159,7 @@ class UgcAuthorPage:
 def ms_to_iso(ms: int | None) -> str | None:
     if ms is None:
         return None
-    return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).isoformat()
+    return datetime.fromtimestamp(ms / 1000, tz=UTC).isoformat()
 
 
 def _sized(media: dict[str, Any] | None, size: str) -> str | None:
@@ -255,7 +255,7 @@ def parse_categories_from_html(html: str) -> list[Category]:
 def _ugc_app_id(object_id: str) -> int | None:
     if not object_id.startswith(UGC_GAME_PREFIX):
         return None
-    tail = object_id[len(UGC_GAME_PREFIX):]
+    tail = object_id[len(UGC_GAME_PREFIX) :]
     return int(tail) if tail.isdigit() else None
 
 
@@ -317,12 +317,16 @@ def parse_ugc_author_page(payload: dict[str, Any], author_id: str) -> UgcAuthorP
         reviews_count=(payload.get("userInfo") or {}).get("reviewsCount"),
         page_size=len(views),
         reviews=tuple(reviews),
-        profile_raw=json.dumps({
-            "feedbackCounters": counters,
-            "professions": {
-                p["id"]: p.get("level") for p in (payload.get("career") or {}).get("professions", []) if "id" in p
+        profile_raw=json.dumps(
+            {
+                "feedbackCounters": counters,
+                "professions": {
+                    p["id"]: p.get("level") for p in (payload.get("career") or {}).get("professions", []) if "id" in p
+                },
             },
-        }, ensure_ascii=False, sort_keys=True),
+            ensure_ascii=False,
+            sort_keys=True,
+        ),
     )
 
 

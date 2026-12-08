@@ -34,3 +34,6 @@ artifacts/
 CLAUDE.md
 .claude/
 AGENTS.md
+
+# Архивы с выгрузками данных
+*.zip

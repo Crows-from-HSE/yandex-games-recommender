@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .parse import (
@@ -192,7 +192,7 @@ CREATE VIEW IF NOT EXISTS interactions AS
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -305,8 +305,13 @@ def mark_game_reviews_fetched(conn: sqlite3.Connection, app_id: int) -> None:
 
 
 def finish_ugc_author(
-    conn: sqlite3.Connection, author_id: str, status: str, gamer_level: int | None = None,
-    reviews_count: int | None = None, game_reviews_total: int | None = None, profile_raw: str | None = None,
+    conn: sqlite3.Connection,
+    author_id: str,
+    status: str,
+    gamer_level: int | None = None,
+    reviews_count: int | None = None,
+    game_reviews_total: int | None = None,
+    profile_raw: str | None = None,
 ) -> None:
     conn.execute(
         "UPDATE ugc_authors SET status=?, fetched_at=?, "
@@ -349,8 +354,12 @@ def save_leaderboard_entries(
 
 
 def save_player(
-    conn: sqlite3.Connection, nickname: str, profile: PlayerProfile, stat: PlayerStat,
-    played: list[PlayedGame], reviews: list[PlayerReview],
+    conn: sqlite3.Connection,
+    nickname: str,
+    profile: PlayerProfile,
+    stat: PlayerStat,
+    played: list[PlayedGame],
+    reviews: list[PlayerReview],
 ) -> None:
     for g in played:
         ensure_game_stub(conn, g.app_id, g.slug, g.title)
@@ -363,9 +372,14 @@ def save_player(
         "days_on_platform=:days_on_platform, games_played_count=:games_played_count, "
         "total_play_time_minutes=:total_play_time_minutes, play_streak_days=:play_streak_days, "
         "status='ok', fetched_at=:fetched_at WHERE nickname=:nickname",
-        {**asdict(profile), **asdict(stat), "registered_at_approx": int(stat.registered_at_approx),
-         "has_custom_avatar": int(profile.has_custom_avatar),
-         "fetched_at": now_iso(), "nickname": nickname},
+        {
+            **asdict(profile),
+            **asdict(stat),
+            "registered_at_approx": int(stat.registered_at_approx),
+            "has_custom_avatar": int(profile.has_custom_avatar),
+            "fetched_at": now_iso(),
+            "nickname": nickname,
+        },
     )
     conn.execute("DELETE FROM player_games WHERE nickname=?", (nickname,))
     conn.executemany(

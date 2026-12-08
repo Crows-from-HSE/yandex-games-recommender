@@ -25,17 +25,17 @@ from .pipeline import CHUNK, STAGES, Settings, export_csv
 
 log = logging.getLogger(__name__)
 
-PASSES = 3             # попыток на этап: этап берёт только необработанное, так что повтор докачивает сбои
-RETRY_PAUSE = 30.0     # секунд между попытками
-TICK = 1.0             # секунд между обновлениями строки статуса
-STATUS_EVERY = 30.0    # секунд между строками статуса, если консоль не умеет перерисовку
-SPEED_WINDOW = 60.0    # секунд для текущей скорости
-COUNTS_EVERY = 10.0    # секунд между подсчётами ожидающих записей
-MEASURE_AFTER = 1000   # готовых элементов, за которые замер полностью вытесняет ориентир
-BAR = 20               # ширина полосы прогресса
-PRIOR_PLAYERS = 50_000    # игроки становятся известны только из лидербордов
-PRIOR_AUTHORS = 300_000   # авторы отзывов — из этапа reviews
-CATALOG_REQUESTS = 206   # главная страница, теги и около 205 страниц каталога
+PASSES = 3  # попыток на этап: этап берёт только необработанное, так что повтор докачивает сбои
+RETRY_PAUSE = 30.0  # секунд между попытками
+TICK = 1.0  # секунд между обновлениями строки статуса
+STATUS_EVERY = 30.0  # секунд между строками статуса, если консоль не умеет перерисовку
+SPEED_WINDOW = 60.0  # секунд для текущей скорости
+COUNTS_EVERY = 10.0  # секунд между подсчётами ожидающих записей
+MEASURE_AFTER = 1000  # готовых элементов, за которые замер полностью вытесняет ориентир
+BAR = 20  # ширина полосы прогресса
+PRIOR_PLAYERS = 50_000  # игроки становятся известны только из лидербордов
+PRIOR_AUTHORS = 300_000  # авторы отзывов — из этапа reviews
+CATALOG_REQUESTS = 206  # главная страница, теги и около 205 страниц каталога
 BOARDS_PER_GAME = 1.5
 
 
@@ -61,8 +61,14 @@ PLAN = (*PLAN_ALL, Part("ugc", "ugc_authors"), Part("details", "details"))
 
 # Запросов на элемент, пока не накопился замер
 PRIOR = {
-    "catalog": 1.0, "details": 1.0, "game_reviews": 3.0, "similar": 1.0, "leaderboards_list": 1.0,
-    "leaderboards": 1.0, "players": 4.05, "ugc_authors": 1.1,
+    "catalog": 1.0,
+    "details": 1.0,
+    "game_reviews": 3.0,
+    "similar": 1.0,
+    "leaderboards_list": 1.0,
+    "leaderboards": 1.0,
+    "players": 4.05,
+    "ugc_authors": 1.1,
 }
 
 # Сколько элементов ждут очереди; условия те же, что в выборе необработанных записей в pipeline
@@ -71,7 +77,7 @@ PENDING = {
     "game_reviews": "SELECT COUNT(*) FROM games WHERE in_catalog=1 AND reviews_fetched_at IS NULL",
     "similar": "SELECT COUNT(*) FROM games WHERE in_catalog=1 AND similar_fetched_at IS NULL",
     "leaderboards_list": "SELECT COUNT(*) FROM games WHERE in_catalog=1 AND has_leaderboards=1 "
-                         "AND boards_fetched_at IS NULL",
+    "AND boards_fetched_at IS NULL",
     "leaderboards": "SELECT COUNT(*) FROM leaderboards WHERE fetched_at IS NULL",
     "players": "SELECT COUNT(*) FROM players WHERE status IS NULL",
     "ugc_authors": "SELECT COUNT(*) FROM ugc_authors WHERE status IS NULL",
@@ -161,8 +167,10 @@ class Monitor:
         if st is not None and st.total:
             part = self.plan[self.pos]
             done = self._done(self.pos)
-            text += (f"  этап {self.pos + 1}/{len(self.plan)} {part.label} {100 * done / st.total:.0f}% "
-                     f"({_num(done)}/{_num(st.total)})")
+            text += (
+                f"  этап {self.pos + 1}/{len(self.plan)} {part.label} {100 * done / st.total:.0f}% "
+                f"({_num(done)}/{_num(st.total)})"
+            )
         if now < self.pause_until:
             return fraction, text + f"  пауза {self.pause_until - now:.0f} с перед повтором"
         speed = self.speed()
@@ -215,7 +223,7 @@ class Monitor:
         return n
 
     def _is_over(self, label: str) -> bool:
-        return any(p.label == label for p in self.plan[:max(self.pos, 0)])
+        return any(p.label == label for p in self.plan[: max(self.pos, 0)])
 
     def _refresh_counts(self, now: float) -> None:
         if now - self._counts_at < COUNTS_EVERY:
@@ -296,8 +304,12 @@ def _redrawable(stream) -> bool:
 
 
 async def run_full(
-    api: YandexGamesApi, conn: sqlite3.Connection, settings: Settings, plan: tuple[Part, ...],
-    out: Path, console: logging.StreamHandler,
+    api: YandexGamesApi,
+    conn: sqlite3.Connection,
+    settings: Settings,
+    plan: tuple[Part, ...],
+    out: Path,
+    console: logging.StreamHandler,
 ) -> None:
     monitor = Monitor(api, conn, plan)
     stream = console.stream
@@ -323,8 +335,9 @@ async def run_full(
                 await asyncio.sleep(RETRY_PAUSE)
             log.info("stage=%s finished done=%d failed=%d", part.stage, monitor.done(), monitor.failed())
             if monitor.failed():
-                log.error("stage=%s: не обработано %d элементов, повторный запуск их докачает",
-                          part.stage, monitor.failed())
+                log.error(
+                    "stage=%s: не обработано %d элементов, повторный запуск их докачает", part.stage, monitor.failed()
+                )
         export_csv(conn, out)
         log.info("готово за %s, запросов %s", _duration(time.monotonic() - started), _num(api.requests))
     finally:

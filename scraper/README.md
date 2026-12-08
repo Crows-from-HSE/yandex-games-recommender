@@ -101,7 +101,5 @@ import sqlite3, pandas as pd
 con = sqlite3.connect("data/yagames.sqlite")
 games = pd.read_sql("SELECT * FROM games WHERE details_status = 'ok'", con)
 inter = pd.read_sql("SELECT * FROM interactions", con)
-genres = pd.read_sql(
-    "SELECT gc.app_id, c.name FROM game_categories gc JOIN categories c USING (category_id)", con
-)
+genres = pd.read_sql("SELECT gc.app_id, c.name FROM game_categories gc JOIN categories c USING (category_id)", con)
 ```

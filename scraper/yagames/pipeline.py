@@ -40,10 +40,10 @@ log = logging.getLogger(__name__)
 T = TypeVar("T")
 R = TypeVar("R")
 
-CHUNK = 200            # элементов между коммитами
-DETAILS_BATCH = 100    # максимум appIDs в одном get_games
-UGC_PAGE = 30          # размер страницы отзывов на reviews.yandex.ru
-PROFILE_PAGES_MAX = 20 # страховка от бесконечного hasNext
+CHUNK = 200  # элементов между коммитами
+DETAILS_BATCH = 100  # максимум appIDs в одном get_games
+UGC_PAGE = 30  # размер страницы отзывов на reviews.yandex.ru
+PROFILE_PAGES_MAX = 20  # страховка от бесконечного hasNext
 DIGEST_PAGE = 100
 DIGEST_OFFSET_CAP = 1000  # с offset >= 1000 digest отвечает 500
 # Каждая сортировка видит свои первые 1000 отзывов. Для крупных игр объединяем несколько окон
@@ -61,8 +61,11 @@ class Settings:
 
 
 async def _process(
-    conn: sqlite3.Connection, stage: str, items: Sequence[T],
-    fetch: Callable[[T], Awaitable[R]], save: Callable[[T, R], None],
+    conn: sqlite3.Connection,
+    stage: str,
+    items: Sequence[T],
+    fetch: Callable[[T], Awaitable[R]],
+    save: Callable[[T, R], None],
 ) -> None:
     total = len(items)
     log.info("stage=%s pending=%d", stage, total)
@@ -70,9 +73,9 @@ async def _process(
         on_progress(stage, 0, total, 0)
     failed = 0
     for start in range(0, total, CHUNK):
-        chunk = items[start:start + CHUNK]
+        chunk = items[start : start + CHUNK]
         results = await asyncio.gather(*(fetch(x) for x in chunk), return_exceptions=True)
-        for item, res in zip(chunk, results):
+        for item, res in zip(chunk, results, strict=True):
             if isinstance(res, Exception):
                 failed += 1
                 log.error("stage=%s item=%r error=%s", stage, item, res)
@@ -102,16 +105,19 @@ async def stage_catalog(api: YandexGamesApi, conn: sqlite3.Connection, s: Settin
     conn.commit()
     last = total_pages if s.limit is None else min(total_pages, s.limit)
     await _process(
-        conn, "catalog", list(range(2, last + 1)),
+        conn,
+        "catalog",
+        list(range(2, last + 1)),
         lambda page: api.all_games(page, page_size),
         lambda page, payload: db.save_catalog_games(
-            conn, parse_catalog_page(payload, first_rank=(page - 1) * page_size + 1)[0]),
+            conn, parse_catalog_page(payload, first_rank=(page - 1) * page_size + 1)[0]
+        ),
     )
 
 
 async def stage_details(api: YandexGamesApi, conn: sqlite3.Connection, s: Settings) -> None:
     ids = _pending(conn, "SELECT app_id FROM games WHERE details_status IS NULL ORDER BY app_id", s.limit)
-    batches = [tuple(ids[i:i + DETAILS_BATCH]) for i in range(0, len(ids), DETAILS_BATCH)]
+    batches = [tuple(ids[i : i + DETAILS_BATCH]) for i in range(0, len(ids), DETAILS_BATCH)]
 
     def save(batch: tuple[int, ...], payload: dict) -> None:
         got = set()
@@ -130,8 +136,9 @@ class _GameReviews:
     authors: list[UgcAuthor]
 
 
-async def _fetch_reviews_window(api: YandexGamesApi, app_id: int, ranking: str | None,
-                                reviews: dict[str, UgcReview], authors: dict[str, UgcAuthor]) -> bool:
+async def _fetch_reviews_window(
+    api: YandexGamesApi, app_id: int, ranking: str | None, reviews: dict[str, UgcReview], authors: dict[str, UgcAuthor]
+) -> bool:
     """Листает одну сортировку до конца или до потолка offset. True, если упёрлись в потолок."""
     for offset in range(0, DIGEST_OFFSET_CAP, DIGEST_PAGE):
         page = parse_game_reviews(await api.game_reviews(app_id, offset, DIGEST_PAGE, ranking), app_id)
@@ -152,8 +159,11 @@ async def _fetch_game_reviews(api: YandexGamesApi, app_id: int) -> _GameReviews:
 
 
 async def stage_game_reviews(api: YandexGamesApi, conn: sqlite3.Connection, s: Settings) -> None:
-    ids = _pending(conn, "SELECT app_id FROM games WHERE in_catalog=1 AND reviews_fetched_at IS NULL "
-                         "ORDER BY rating_count DESC", s.limit)
+    ids = _pending(
+        conn,
+        "SELECT app_id FROM games WHERE in_catalog=1 AND reviews_fetched_at IS NULL ORDER BY rating_count DESC",
+        s.limit,
+    )
 
     def save(app_id: int, res: _GameReviews) -> None:
         db.save_ugc_reviews(conn, res.reviews, res.authors)
@@ -163,24 +173,38 @@ async def stage_game_reviews(api: YandexGamesApi, conn: sqlite3.Connection, s: S
 
 
 async def stage_similar(api: YandexGamesApi, conn: sqlite3.Connection, s: Settings) -> None:
-    ids = _pending(conn, "SELECT app_id FROM games WHERE in_catalog=1 AND similar_fetched_at IS NULL "
-                         "ORDER BY app_id", s.limit)
+    ids = _pending(
+        conn, "SELECT app_id FROM games WHERE in_catalog=1 AND similar_fetched_at IS NULL ORDER BY app_id", s.limit
+    )
     await _process(
-        conn, "similar", ids, lambda a: api.similar_games(a, SIMILAR_COUNT),
+        conn,
+        "similar",
+        ids,
+        lambda a: api.similar_games(a, SIMILAR_COUNT),
         lambda app_id, payload: db.save_similar_games(conn, app_id, parse_similar_games(payload)),
     )
 
 
 async def stage_leaderboards(api: YandexGamesApi, conn: sqlite3.Connection, s: Settings) -> None:
-    ids = _pending(conn, "SELECT app_id FROM games WHERE in_catalog=1 AND has_leaderboards=1 "
-                         "AND boards_fetched_at IS NULL ORDER BY rating_count DESC", s.limit)
+    ids = _pending(
+        conn,
+        "SELECT app_id FROM games WHERE in_catalog=1 AND has_leaderboards=1 "
+        "AND boards_fetched_at IS NULL ORDER BY rating_count DESC",
+        s.limit,
+    )
     await _process(
-        conn, "leaderboards_list", ids, api.leaderboards,
+        conn,
+        "leaderboards_list",
+        ids,
+        api.leaderboards,
         lambda app_id, payload: db.save_leaderboards(conn, app_id, parse_leaderboard_names(payload)),
     )
     boards = _pending(conn, "SELECT app_id, name FROM leaderboards WHERE fetched_at IS NULL", s.limit)
     await _process(
-        conn, "leaderboards", boards, lambda b: api.leaderboard(*b),
+        conn,
+        "leaderboards",
+        boards,
+        lambda b: api.leaderboard(*b),
         lambda b, payload: db.save_leaderboard_entries(conn, b[0], b[1], parse_leaderboard(payload)),
     )
 
@@ -272,9 +296,20 @@ async def stage_ugc_authors(api: YandexGamesApi, conn: sqlite3.Connection, s: Se
 
 
 EXPORT_TABLES = (
-    "games", "categories", "game_categories", "tags", "game_tags", "similar_games",
-    "players", "player_games", "player_reviews", "leaderboards", "leaderboard_entries",
-    "ugc_authors", "ugc_reviews", "interactions",
+    "games",
+    "categories",
+    "game_categories",
+    "tags",
+    "game_tags",
+    "similar_games",
+    "players",
+    "player_games",
+    "player_reviews",
+    "leaderboards",
+    "leaderboard_entries",
+    "ugc_authors",
+    "ugc_reviews",
+    "interactions",
 )
 
 

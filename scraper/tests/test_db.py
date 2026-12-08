@@ -41,7 +41,10 @@ def fill(conn):
     db.save_leaderboards(conn, 96247, [("leaderboardfoosball", "Лучшие игроки")])
     db.save_leaderboard_entries(conn, 96247, "leaderboardfoosball", parse_leaderboard(load("leaderboard.json")))
     db.save_player(
-        conn, "TestNick1", parse_player_profile(load("player_profile.json")), parse_player_stat(load("player_stat.json")),
+        conn,
+        "TestNick1",
+        parse_player_profile(load("player_profile.json")),
+        parse_player_stat(load("player_stat.json")),
         parse_played_games(load("player_played.json"))[0],
         parse_player_reviews(load("player_reviews.json"))[0],
     )
@@ -50,10 +53,7 @@ def fill(conn):
 
 def snapshot(conn):
     tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view')")]
-    return {
-        t: sorted(map(repr, conn.execute(f"SELECT * FROM {t}").fetchall()))
-        for t in tables
-    }
+    return {t: sorted(map(repr, conn.execute(f"SELECT * FROM {t}").fetchall())) for t in tables}
 
 
 def strip_time(snap):
@@ -86,7 +86,9 @@ def test_game_from_profile_gets_stub_and_details_keep_catalog_flag(conn):
     fill(conn)
     stub = conn.execute("SELECT title, in_catalog, details_status FROM games WHERE app_id=999001").fetchone()
     assert stub == ("Игра не из каталога", 0, None)
-    kicker = conn.execute("SELECT in_catalog, details_status, has_leaderboards FROM games WHERE app_id=96247").fetchone()
+    kicker = conn.execute(
+        "SELECT in_catalog, details_status, has_leaderboards FROM games WHERE app_id=96247"
+    ).fetchone()
     assert kicker == (1, "ok", 1)
 
 

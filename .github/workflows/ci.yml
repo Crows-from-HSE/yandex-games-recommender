@@ -1,6 +1,6 @@
 # Проверки кода. В защите master обязательна одна проверка — `ci-ok`:
 # она зелёная, только если все остальные джобы прошли или пропущены.
-# Python-, Docker- и Frontend-джобы включаются сами по наличию файлов в репо.
+# Python-, Scraper-, Docker- и Frontend-джобы включаются сами по наличию файлов в репо.
 name: CI
 
 on:
@@ -25,6 +25,7 @@ jobs:
       python: ${{ steps.files.outputs.python }}
       docker: ${{ steps.files.outputs.docker }}
       frontend: ${{ steps.files.outputs.frontend }}
+      scraper: ${{ steps.files.outputs.scraper }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,6 +38,7 @@ jobs:
             echo "python=$(has pyproject.toml)"
             echo "docker=$(has Dockerfile)"
             echo "frontend=$(has frontend/package.json)"
+            echo "scraper=$(has scraper/requirements.txt)"
           } | tee -a "$GITHUB_OUTPUT"
 
   secrets:
@@ -93,6 +95,31 @@ jobs:
           fi
           exit "$code"
 
+  scraper:
+    name: scraper
+    needs: detect
+    if: needs.detect.outputs.scraper == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: scraper
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - name: Зависимости
+        run: |
+          uv venv --python 3.11
+          uv pip install -r requirements.txt ruff
+      - name: Линтер
+        run: uv run --no-project ruff check --output-format=github .
+      - name: Форматирование
+        run: uv run --no-project ruff format --check .
+      - name: Тесты
+        run: uv run --no-project python -m pytest -q tests
+
   frontend:
     name: frontend
     needs: detect
@@ -130,7 +157,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [detect, secrets, python, frontend, docker]
+    needs: [detect, secrets, python, scraper, frontend, docker]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
