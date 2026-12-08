@@ -1,0 +1,4 @@
+{"games": [
+ {"appId": 96247, "id": "96247", "title": "Кикер", "appSlug": "kiker-96247", "lastChanged": "2026-06-08T02:47:24Z"},
+ {"appId": 999001, "id": "999001", "title": "Игра не из каталога", "appSlug": "igra-999001", "lastChanged": "2026-06-07T10:00:00Z"}
+], "totalCount": 2, "hasNext": false, "page": 1, "pageSize": 100}

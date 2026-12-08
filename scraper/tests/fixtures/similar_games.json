@@ -1,0 +1,4 @@
+{"games": [
+ {"developer": {"name": "LLC Nanoflash", "id": 734}, "categoryIDs": [4, 19], "title": "Клуб LiveGames", "appSlug": "klub-livegames-98787", "appID": 98787, "ratingCount": 691, "rating": 4, "media": {}, "features": {"age_rating": "0+"}},
+ {"developer": {"name": "CodeThisLab", "id": 13}, "title": "Кикер", "appSlug": "kiker-96247", "appID": 96247, "ratingCount": 566, "rating": 3.9, "media": {}}
+], "gamesRequestId": "x"}

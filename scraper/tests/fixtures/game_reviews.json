@@ -1,0 +1,14 @@
+{"view": {"views": [
+ {"id": "ratingOverall", "type": "/ugc/rating", "rating": {}},
+ {"id": "rev-1", "type": "/ugc/review", "time": 1795776519414,
+  "author": {"name": "Тест", "pic": "0/0-0", "signPrivacy": "NAME", "publicId": "author0001", "professionLevel": "Геймер 3 уровня", "professionLevelNum": 3, "reviewsCount": 9},
+  "text": "игра постоянно слетает", "rating": {"val": 1, "max": 5}, "object": {"id": "ygs457893", "type": "Soft/VideoGame@on"},
+  "reactions": {"likesCount": 2, "dislikesCount": 1}, "textLanguage": "RU"},
+ {"id": "rev-2", "type": "/ugc/review", "time": 1795397529202,
+  "author": {"signPrivacy": "ANONYMOUS", "professionLevel": "Геймер 3 уровня", "professionLevelNum": 3},
+  "text": "Замечательная игра", "rating": {"val": 5, "max": 5}, "object": {"id": "ygs457893", "type": "Soft/VideoGame@on"},
+  "reactions": {"likesCount": 1, "dislikesCount": 0}, "textLanguage": "RU"},
+ {"id": "rev-3", "type": "/ugc/review", "time": 1795397529000,
+  "author": {"publicId": "author0002", "professionLevelNum": 1},
+  "text": "отзыв без оценки", "object": {"id": "ygs457893"}, "reactions": {}, "textLanguage": "RU"}
+]}, "csrfToken": "null", "pager": {"totalCount": 0}}

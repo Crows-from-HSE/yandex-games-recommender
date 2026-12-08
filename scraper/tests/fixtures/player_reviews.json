@@ -1,0 +1,3 @@
+{"reviews": [
+ {"reviewId": 1, "appId": 96247, "title": "Кикер", "text": "здорово", "score": 5, "lang": "ru", "createdAt": "2025-02-04T16:37:45Z", "changedAt": "2025-02-04T16:37:45Z"}
+], "totalCount": 1, "hasNext": false, "page": 1, "pageSize": 100}
