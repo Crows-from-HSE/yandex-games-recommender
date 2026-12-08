@@ -41,6 +41,9 @@ SCENARIOS = [
     Scenario("+ личная чувствительность к рекламе", **RICH, immediate=True, stars=True, personal_ads=True),
     Scenario("+ сложность игры и личный навык", **RICH, immediate=True, stars=True, personal_ads=True, skill=True),
 ]
+# Лучшая конфигурация по прогону на 60 000 игроках (docs/synthetic.md): личный навык против сложности
+# вредит (−0,6 п.п.) — два лишних параметра профиля по нескольким сыгранным играм оцениваются шумно.
+BEST = SCENARIOS[3]
 
 
 def _respond(world: World, users: Users, k: int, item: int, reason_share: float, rng) -> tuple[bool, bool, dict, int]:
