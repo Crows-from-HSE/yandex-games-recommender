@@ -245,7 +245,8 @@ def evaluate(
     model: Ranker | None = None
     importance = pd.DataFrame()
     if ranker:
-        cache = cache_dir / f"ranker-data-seed{seed}-users{ranker_users}.npz" if cache_dir else None
+        name = f"ranker-data-seed{seed}-users{ranker_users}-f{len(rerank.FEATURES)}.npz"
+        cache = cache_dir / name if cache_dir else None
         if cache and cache.exists():
             data = rerank.TrainingData.load(cache)
             log.info("обучающие данные реранкера из %s", cache)

@@ -86,6 +86,22 @@ def hybrid_vectors(content: np.ndarray, cf: np.ndarray) -> np.ndarray:
     return np.hstack([content, cf]) / np.sqrt(2)
 
 
+FEMALE_PRIOR_PLAYERS = 10  # сглаживание доли девушек у игр с малым числом игроков известного пола
+
+
+def female_share(plays: pd.DataFrame, games: pd.DataFrame, gender: pd.Series) -> np.ndarray:
+    """Доля девушек среди игроков игры с известным полом, сглаженная к общей доле; NaN, если пола нет вовсе."""
+    if gender.empty:
+        return np.full(len(games), np.nan)
+    known = plays.assign(g=plays.nickname.map(gender)).dropna(subset=["g"])
+    if known.empty:
+        return np.full(len(games), np.nan)
+    prior = (known.g == "f").mean()
+    stats = known.groupby("app_id").g.agg(f=lambda s: (s == "f").sum(), n="size").reindex(games.app_id, fill_value=0)
+    k = FEMALE_PRIOR_PLAYERS
+    return ((stats.f + prior * k) / (stats.n + k)).to_numpy()
+
+
 def popularity(plays: pd.DataFrame, games: pd.DataFrame) -> np.ndarray:
     """log(1 + число игроков), отнормированный в [0, 1]."""
     counts = plays.app_id.value_counts().reindex(games.app_id, fill_value=0).to_numpy(dtype=float)

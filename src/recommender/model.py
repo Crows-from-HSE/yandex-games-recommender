@@ -25,7 +25,7 @@ POP_WEIGHT = 1.0
 NEG_WEIGHT = 1.0
 SEED_GAMES = 50  # стартовый профиль по жанрам = среднее этих самых популярных игр выбранных жанров
 GENRE_BOOST = 10.0  # базовая выдача с жанрами: сначала все игры выбранных жанров по популярности
-ARTIFACT_VERSION = 3
+ARTIFACT_VERSION = 4
 # «Похожа на X» показываем, только если сходство выше случайного: у случайных пар 99-й перцентиль ≈ 0,42,
 # у десятого ближайшего соседа 10-й перцентиль ≈ 0,46 (артефакты 2026-12-08).
 EXPLAIN_MIN_SIM = 0.4
@@ -140,6 +140,9 @@ class Recommender:
         )
         self.has_cf = (np.linalg.norm(self.cf_part, axis=1) > 0.1).astype(np.float32)
         self.quality_z = self._quality_z()
+        self.female_share = np.array(
+            [np.nan if g.get("female_share") is None else g["female_share"] for g in self.games], dtype=np.float32
+        )
 
     def _quality_z(self) -> np.ndarray:
         """Стандартизованное байесовское среднее по оценкам 1–5; без распределения оценок — по рейтингу."""

@@ -48,6 +48,8 @@ FEATURES = [
     "step",  # сколько карточек уже показано
     "recent_max_sim",  # сходство с последними показанными
     "same_dev_last",  # тот же разработчик, что у предыдущей карточки
+    # Доля девушек среди игроков игры (#16). Пол самого игрока проверяли — не помогает (docs/dataset.md).
+    "item_female_share",
 ]
 MODEL_FILE = "ranker.txt"
 
@@ -111,6 +113,7 @@ def features(rec: Recommender, ctx: Context, rows: np.ndarray, formula: np.ndarr
         np.full(n, len(ctx.shown)),
         recent_max,
         same_dev,
+        rec.female_share[rows],
     ]
     return np.column_stack(cols).astype(np.float32)
 
@@ -146,6 +149,12 @@ class TrainingData:
     y: np.ndarray
     group: np.ndarray  # размеры групп подряд: одна группа = кандидаты одного шага сессии
     users: np.ndarray  # номер игрока для каждой группы, чтобы делить на обучение и валидацию
+
+    def without(self, names: list[str]) -> TrainingData:
+        """Те же данные, но признаки names — пропуски: модель их не увидит (абляция)."""
+        x = self.x.copy()
+        x[:, [FEATURES.index(n) for n in names]] = np.nan
+        return TrainingData(x, self.y, self.group, self.users)
 
     def save(self, path: Path) -> None:
         np.savez_compressed(path, x=self.x, y=self.y, group=self.group, users=self.users)
