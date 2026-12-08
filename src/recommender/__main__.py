@@ -21,6 +21,8 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--data", type=Path, default=DEFAULT_EXPORT, help="папка с CSV скрапера")
     b.add_argument("--out", type=Path, default=DEFAULT_ARTIFACTS)
     b.add_argument("--text-embeddings", type=Path, default=None, help="папка модели из embed вместо TF-IDF")
+    b.add_argument("--ranker", action="store_true", help="обучить реранкер на отдельных игроках (~10 мин)")
+    b.add_argument("--ranker-users", type=int, default=5000)
 
     e = sub.add_parser("evaluate", help="офлайн-сравнение персональной и базовой выдачи")
     e.add_argument("--data", type=Path, default=DEFAULT_EXPORT)
@@ -31,6 +33,10 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--text-embeddings", type=Path, default=None, help="папка модели из embed вместо TF-IDF")
     e.add_argument("--parts", choices=["hybrid", "content", "cf"], default="hybrid")
     e.add_argument("--meta-weight", type=float, default=None, help="вес жанров и тегов в контентных векторах")
+    e.add_argument("--ranker", action="store_true", help="обучить реранкер и сравнить с формулой")
+    e.add_argument("--ranker-users", type=int, default=5000)
+    e.add_argument("--reviews", action="store_true", help="проверка на явных оценках из ugc_reviews.csv")
+    e.add_argument("--cache-dir", type=Path, default=Path("data/eval/cache"), help="кеш обучающих данных реранкера")
 
     m = sub.add_parser("embed", help="эмбеддинги описаний моделью предложений, с продолжением после прерывания")
     m.add_argument("--data", type=Path, default=DEFAULT_EXPORT)
@@ -51,18 +57,29 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "build":
         from .build import build
 
-        rec = build(load(args.data), text_embeddings=args.text_embeddings)
+        if args.ranker:
+            from .build import build_with_ranker
+
+            rec = build_with_ranker(load(args.data), args.ranker_users, text_embeddings=args.text_embeddings)
+        else:
+            rec = build(load(args.data), text_embeddings=args.text_embeddings)
         rec.save(args.out)
         logging.info("артефакты в %s: %d игр, векторы %s", args.out, len(rec.games), rec.vectors.shape)
     elif args.command == "evaluate":
         import pandas as pd
 
+        from .data import load_reviews
         from .evaluate import evaluate
 
         extra = {"text_embeddings": args.text_embeddings, "parts": args.parts}
         if args.meta_weight is not None:
             extra["meta_weight"] = args.meta_weight
-        tables = evaluate(load(args.data), args.users, args.session_users, args.seed, **extra)
+        ds = load(args.data)
+        reviews = load_reviews(args.data, ds.games) if args.reviews else None
+        tables = evaluate(
+            ds, args.users, args.session_users, args.seed,
+            ranker=args.ranker, ranker_users=args.ranker_users, reviews=reviews, cache_dir=args.cache_dir, **extra,
+        )  # fmt: skip
         with pd.option_context("display.width", 200):
             for name, df in tables.items():
                 print(f"\n{name}\n{df.round(3).to_string(index=False)}")

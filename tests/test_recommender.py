@@ -75,7 +75,7 @@ def test_card_fields(rec):
 def test_evaluate_personal_beats_baseline(dataset):
     tables = evaluate(dataset, users=20, session_users=10)
     static = tables["static"].set_index("выдача")
-    assert static.loc["персональная", "HR@10"] >= static.loc["базовая: популярность", "HR@10"]
+    assert static.loc["персональная: формула", "HR@10"] >= static.loc["базовая: популярность", "HR@10"]
     assert len(tables["session"]) == 2
 
 

@@ -4,6 +4,8 @@
     профиль = старт по выбранным жанрам + среднее «интересно» − NEG_WEIGHT · среднее «неинтересно»
     score   = ⟨вектор игры, профиль⟩ + POP_WEIGHT · log-популярность
 Базовая выдача — популярность; если выбраны жанры, сначала популярное в них.
+Если в артефактах есть реранкер (rerank.py, #12), формула только отбирает CANDIDATES кандидатов,
+а порядок между ними решает обученная модель.
 """
 
 from __future__ import annotations
@@ -11,15 +13,18 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
+
+from .rerank import Context, Ranker, features
 
 POP_WEIGHT = 1.0
 NEG_WEIGHT = 1.0
 SEED_GAMES = 50  # стартовый профиль по жанрам = среднее этих самых популярных игр выбранных жанров
 GENRE_BOOST = 10.0  # базовая выдача с жанрами: сначала все игры выбранных жанров по популярности
-ARTIFACT_VERSION = 1
+ARTIFACT_VERSION = 2
 # «Похожа на X» показываем, только если сходство выше случайного: у случайных пар 99-й перцентиль ≈ 0,42,
 # у десятого ближайшего соседа 10-й перцентиль ≈ 0,46 (артефакты 2026-12-08).
 EXPLAIN_MIN_SIM = 0.4
@@ -30,7 +35,15 @@ DIVERSITY = 0.3
 RECENT = 5
 DEVELOPER_PENALTY = 0.3
 ROTATE_GENRES = True
-CANDIDATES = 300  # разнообразие пересчитываем только среди лучших по скору
+CANDIDATES = 300  # разнообразие и реранкер работают только среди лучших по формуле
+# Скоры реранкера стандартизуются среди кандидатов, и у лучших отрыв в несколько σ: штрафы разнообразия
+# для него свои и крупнее (подбор в docs/dataset.md).
+RANKER_DIVERSITY = 1.5
+RANKER_DEVELOPER_PENALTY = 1.0
+# Реранкер учится на «сыграл», а понравится ли игра, лучше всего предсказывает её средний рейтинг
+# (AUC 0,70 на отзывах против 0,54 у сходства по векторам, docs/dataset.md). К скору реранкера
+# прибавляется QUALITY_WEIGHT · стандартизованный рейтинг игры.
+QUALITY_WEIGHT = 0.0
 
 
 @dataclass(frozen=True)
@@ -80,12 +93,48 @@ class Recommender:
         self.recent = RECENT
         self.developer_penalty = DEVELOPER_PENALTY
         self.rotate_genres = ROTATE_GENRES
+        self.ranker: Ranker | None = None
+        self.ranker_diversity = RANKER_DIVERSITY
+        self.ranker_developer_penalty = RANKER_DEVELOPER_PENALTY
+        self.quality_weight = QUALITY_WEIGHT
         self.row = {g["app_id"]: i for i, g in enumerate(games)}
         self._genre_title = {g["name"]: g["title"] for g in genres}
         names = sorted({n for g in games for n in g["genre_names"]})
         self._genre_rows = {
             n: np.array([i for i, g in enumerate(games) if n in g["genre_names"]], dtype=np.int64) for n in names
         }
+        self._item_features(names)
+
+    def _item_features(self, genre_names: list[str]) -> None:
+        """Массивы по играм для реранкера: части векторов, жанры, разработчик, рейтинг, возраст."""
+        dims = self.meta.get("dims", {})
+        dc, dcf = dims.get("content", 0), dims.get("cf", 0)
+        if dc and dcf and dc + dcf == self.vectors.shape[1]:  # гибрид: [content, cf] / √2
+            self.content_part = self.vectors[:, :dc] * np.float32(np.sqrt(2))
+            self.cf_part = self.vectors[:, dc:] * np.float32(np.sqrt(2))
+        else:
+            self.content_part = self.cf_part = self.vectors
+        col = {n: j for j, n in enumerate(genre_names)}
+        self.genre_onehot = np.zeros((len(self.games), len(genre_names)), dtype=np.float32)
+        for i, g in enumerate(self.games):
+            self.genre_onehot[i, [col[n] for n in g["genre_names"]]] = 1
+        self.developer = np.array([g.get("developer_id") or -1 for g in self.games], dtype=np.int64)
+        self.rating = np.array([np.nan if g.get("rating") is None else g["rating"] for g in self.games], np.float32)
+        self.log_rating_count = np.log1p(np.array([g.get("rating_count") or 0 for g in self.games], np.float32))
+        built = datetime.fromisoformat(self.meta["built_at"]) if "built_at" in self.meta else None
+        self.age_days = np.array(
+            [
+                (built - datetime.fromisoformat(g["published"])).days if built and g.get("published") else np.nan
+                for g in self.games
+            ],
+            dtype=np.float32,
+        )
+        self.has_cf = (np.linalg.norm(self.cf_part, axis=1) > 0.1).astype(np.float32)
+        known = np.isfinite(self.rating)
+        z = np.zeros(len(self.games), dtype=np.float32)
+        if known.sum() > 1:
+            z[known] = (self.rating[known] - self.rating[known].mean()) / (self.rating[known].std() + 1e-9)
+        self.rating_z = z  # без рейтинга — среднее, то есть 0
 
     # --- артефакты -------------------------------------------------------------------------------------------
 
@@ -96,6 +145,8 @@ class Recommender:
         np.save(out / "popularity.npy", self.pop)
         meta = {**self.meta, "version": ARTIFACT_VERSION, "genres": self.genres}
         (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        if self.ranker is not None:
+            self.ranker.save(out)
 
     @classmethod
     def load(cls, path: Path | str = "artifacts") -> Recommender:
@@ -105,7 +156,9 @@ class Recommender:
             raise ValueError(f"артефакты версии {meta.get('version')}, нужна {ARTIFACT_VERSION}: пересоберите build")
         games = json.loads((path / "games.json").read_text(encoding="utf-8"))
         genres = meta.pop("genres")
-        return cls(games, np.load(path / "vectors.npy"), np.load(path / "popularity.npy"), genres, meta)
+        rec = cls(games, np.load(path / "vectors.npy"), np.load(path / "popularity.npy"), genres, meta)
+        rec.ranker = Ranker.load(path)  # ranker.txt есть — реранкер включается сам
+        return rec
 
     # --- выдача ----------------------------------------------------------------------------------------------
 
@@ -157,24 +210,88 @@ class Recommender:
         поэтому порядок shown важен. personal=False — базовая выдача тем же интерфейсом, для сравнения на демо.
         """
         liked, disliked, genres, shown = list(liked), list(disliked), list(genres), list(shown)
-        s = self.scores(liked, disliked, genres, personal)
-        seen = self.rows([*shown, *liked, *disliked])
-        if personal and self.rotate_genres and len(genres) > 1 and not self.rows(liked):
-            # до первого «интересно» — по очереди из каждого выбранного жанра
-            s[self.genre_rows([genres[len(set(seen)) % len(genres)]])] += GENRE_BOOST
-        s[seen] = -np.inf
-        k = min(k, len(s) - len(set(seen)))
+        if personal:
+            s = self.personal_scores(liked, disliked, genres, shown)
+        else:
+            s = self.scores(liked, disliked, genres, personal=False)
+            s[self.rows([*shown, *liked, *disliked])] = -np.inf
+        k = min(k, int(np.isfinite(s).sum()))
         if k <= 0:
             return []
-        if personal and (self.diversity or self.developer_penalty):
-            top, s = self._diversify(s, self.rows(shown)[-self.recent :] if self.recent else [], k)
+        if self.ranker is not None:
+            diversity, developer_penalty = self.ranker_diversity, self.ranker_developer_penalty
+        else:
+            diversity, developer_penalty = self.diversity, self.developer_penalty
+        if personal and (diversity or developer_penalty):
+            recent = self.rows(shown)[-self.recent :] if self.recent else []
+            top, s = self._diversify(s, recent, k, diversity, developer_penalty)
         else:
             top = np.argpartition(-s, k - 1)[:k]
             top = top[np.argsort(-s[top], kind="stable")]
         liked_rows = self.rows(liked) if personal else []
         return [self._card(int(i), float(s[i]), liked_rows) for i in top]
 
-    def _diversify(self, s: np.ndarray, recent: list[int], k: int) -> tuple[list[int], np.ndarray]:
+    def candidates(
+        self,
+        liked: Iterable[int],
+        disliked: Iterable[int],
+        genres: Iterable[str],
+        shown: Iterable[int],
+        exclude: Iterable[int] = (),
+    ) -> tuple[np.ndarray, np.ndarray, Context, np.ndarray]:
+        """Первый этап: CANDIDATES лучших по формуле среди непоказанных.
+
+        Возвращает кандидатов (по убыванию), сырые скоры формулы, контекст в строках и скоры с ротацией
+        жанров до первого «интересно» (показанные — −inf). exclude — строки, которые не брать в кандидаты,
+        не считая их показанными (для метрики по хвосту в evaluate).
+        """
+        genres = list(genres)
+        ctx = Context(self.rows(liked), self.rows(disliked), genres, self.rows(shown))
+        formula = rank_scores(self.vectors, self.pop, ctx.liked, ctx.disliked, self.genre_seed(genres))
+        s = formula.copy()
+        seen = list({*ctx.shown, *ctx.liked, *ctx.disliked})
+        if self.rotate_genres and len(genres) > 1 and not ctx.liked:
+            # до первого «интересно» — по очереди из каждого выбранного жанра
+            s[self.genre_rows([genres[len(seen) % len(genres)]])] += GENRE_BOOST
+        s[seen] = -np.inf
+        s[list(exclude)] = -np.inf
+        m = min(CANDIDATES, int(np.isfinite(s).sum()))
+        if m <= 0:
+            return np.empty(0, dtype=np.int64), formula, ctx, s
+        cand = np.argpartition(-s, m - 1)[:m]
+        return cand[np.argsort(-s[cand], kind="stable")], formula, ctx, s
+
+    def personal_scores(
+        self,
+        liked: Iterable[int] = (),
+        disliked: Iterable[int] = (),
+        genres: Iterable[str] = (),
+        shown: Iterable[int] = (),
+        exclude: Iterable[int] = (),
+    ) -> np.ndarray:
+        """Скоры персональной выдачи без разнообразия; у не попавших в кандидаты и показанных — −inf.
+
+        Без реранкера это формула (с ротацией жанров), с реранкером — его стандартизованные скоры.
+        """
+        cand, formula, ctx, boosted = self.candidates(liked, disliked, genres, shown, exclude)
+        s = np.full(len(self.games), -np.inf, dtype=np.float64)
+        if not len(cand):
+            return s
+        if self.ranker is None:
+            s[cand] = boosted[cand]
+            return s
+        r = self.ranker.predict(features(self, ctx, cand, formula)) + self.quality_weight * self.rating_z[cand]
+        s[cand] = (r - r.mean()) / (r.std() + 1e-9)  # одна шкала для MMR при любом наборе кандидатов
+        return s
+
+    def ranker_scores(self, ctx: Context, rows: np.ndarray) -> np.ndarray:
+        """Скоры реранкера для любых игр, не только кандидатов (для проверки на явных оценках)."""
+        formula = rank_scores(self.vectors, self.pop, ctx.liked, ctx.disliked, self.genre_seed(ctx.genres))
+        return self.ranker.predict(features(self, ctx, rows, formula)) + self.quality_weight * self.rating_z[rows]
+
+    def _diversify(
+        self, s: np.ndarray, recent: list[int], k: int, diversity: float, developer_penalty: float
+    ) -> tuple[list[int], np.ndarray]:
         """Жадный MMR: каждая следующая карточка — лучшая по скору за вычетом похожести на недавние."""
         m = min(len(s), max(CANDIDATES, k))
         cand = np.argpartition(-s, m - 1)[:m]
@@ -186,11 +303,11 @@ class Recommender:
         for _ in range(min(k, len(cand))):
             context = [*recent, *picked]
             pen = np.zeros(len(cand))
-            if context and self.diversity:
-                pen += self.diversity * np.clip(self.vectors[cand] @ self.vectors[context].T, 0, None).max(axis=1)
-            if context and self.developer_penalty:
+            if context and diversity:
+                pen += diversity * np.clip(self.vectors[cand] @ self.vectors[context].T, 0, None).max(axis=1)
+            if context and developer_penalty:
                 last_dev = self.games[context[-1]]["developer_id"]
-                pen += self.developer_penalty * ((dev == last_dev) & (last_dev is not None))
+                pen += developer_penalty * ((dev == last_dev) & (last_dev is not None))
             score = base - pen
             score[np.isin(cand, picked)] = -np.inf
             j = int(np.argmax(score))
