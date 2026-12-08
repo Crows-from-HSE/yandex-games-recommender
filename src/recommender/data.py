@@ -1,0 +1,47 @@
+"""Чтение CSV скрапера (scraper/README.md, раздел «Схема»)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+
+DEFAULT_EXPORT = Path("data/export")
+
+# Жанры каталога, которые не про вкус: служебные подборки и то, что не предлагаем на онбординге.
+SERVICE_GENRES = {"editors_choice", "new", "for_babies", "casino"}
+
+GAME_COLUMNS = [
+    "app_id", "title", "description", "developer_id", "rating", "rating_count", "age_rating",
+    "cover_url", "play_url", "in_catalog",
+]  # fmt: skip
+
+
+@dataclass
+class Dataset:
+    games: pd.DataFrame  # каталог для выдачи, порядок строк = порядок векторов
+    genres: pd.DataFrame  # app_id, name, title
+    tags: pd.DataFrame  # app_id, tag_id, games_count
+    plays: pd.DataFrame  # nickname, app_id, last_played_at
+
+
+def load(export_dir: Path = DEFAULT_EXPORT) -> Dataset:
+    games = pd.read_csv(export_dir / "games.csv", usecols=GAME_COLUMNS)
+    # 18+ в выдачу не берём: в историях игроков их нет совсем, без авторизации их не видно
+    games = games[(games.in_catalog == 1) & (games.age_rating != "18+")]
+    games = games.drop(columns="in_catalog").sort_values("app_id").reset_index(drop=True)
+    keep = set(games.app_id)
+
+    categories = pd.read_csv(export_dir / "categories.csv")
+    genres = pd.read_csv(export_dir / "game_categories.csv").merge(categories, on="category_id")
+    tags = pd.read_csv(export_dir / "game_tags.csv").merge(
+        pd.read_csv(export_dir / "tags.csv", usecols=["tag_id", "games_count"]), on="tag_id"
+    )
+    plays = pd.read_csv(export_dir / "player_games.csv", parse_dates=["last_played_at"])
+    return Dataset(
+        games=games,
+        genres=genres[genres.app_id.isin(keep)][["app_id", "name", "title"]].reset_index(drop=True),
+        tags=tags[tags.app_id.isin(keep)][["app_id", "tag_id", "games_count"]].reset_index(drop=True),
+        plays=plays[plays.app_id.isin(keep)].reset_index(drop=True),
+    )
