@@ -108,7 +108,7 @@ def build_with_ranker(ds: Dataset, ranker_users: int = 5000, seed: int = 0, **bu
     names = pick_users(ds, ranker_users, seed)
     is_ranker = ds.plays.nickname.isin(names)
     rec = build(replace(ds, plays=ds.plays[~is_ranker]), **build_kwargs)
-    data = rerank.simulate(rec, make_users(ds.plays[is_ranker], ds.genres, ds.gender), seed=seed)
+    data = rerank.simulate(rec, make_users(ds.plays[is_ranker], ds.genres), seed=seed)
     rec.ranker = rerank.train(data, seed=seed)
     rec.meta["ranker"] = {"players": len(names), "groups": len(data.group), "rows": len(data.y)}
     return rec
