@@ -52,6 +52,8 @@ class ReviewUser:
     order: list[int]  # вся первая половина по времени — «показанные»
     pos: list[int]  # вторая половина, 4–5★
     neg: list[int]  # вторая половина, 1–2★
+    author: str = ""
+    second: list[tuple[int, int]] | None = None  # вся вторая половина: (app_id, оценка), для обучения
 
 
 def pick_users(ds: Dataset, n: int, seed: int, exclude: set[str] = frozenset()) -> set[str]:
@@ -85,16 +87,20 @@ def split(
     )
 
 
-def review_users(reviews: pd.DataFrame, n: int = 5000, seed: int = 0) -> list[ReviewUser]:
+def review_users(
+    reviews: pd.DataFrame, n: int = 5000, seed: int = 0, exclude: set[str] = frozenset()
+) -> list[ReviewUser]:
+    """Авторы с MIN_REVIEWS+ отзывами, среди которых есть и 4–5★, и 1–2★; первая половина — контекст."""
     rng = np.random.default_rng(seed)
     reviews = reviews.sort_values(["author_id", "created_at"])
     stats = reviews.groupby("author_id").rating.agg(
         n="size", pos=lambda r: (r >= 4).sum(), neg=lambda r: (r <= 2).sum()
     )
-    good = stats[(stats.n >= MIN_REVIEWS) & (stats.pos >= 2) & (stats.neg >= 2)].index.to_numpy()
+    good = stats[(stats.n >= MIN_REVIEWS) & (stats.pos >= 2) & (stats.neg >= 2)].index
+    good = np.array(sorted(set(good) - set(exclude)))
     chosen = set(rng.choice(good, size=min(n * 2, len(good)), replace=False).tolist())
     out = []
-    for _, g in reviews[reviews.author_id.isin(chosen)].groupby("author_id"):
+    for author, g in reviews[reviews.author_id.isin(chosen)].groupby("author_id"):
         half = len(g) // 2
         first, second = g.iloc[:half], g.iloc[half:]
         u = ReviewUser(
@@ -103,6 +109,8 @@ def review_users(reviews: pd.DataFrame, n: int = 5000, seed: int = 0) -> list[Re
             order=first.app_id.tolist(),
             pos=second.app_id[second.rating >= 4].tolist(),
             neg=second.app_id[second.rating <= 2].tolist(),
+            author=str(author),
+            second=list(zip(second.app_id.tolist(), second.rating.astype(int).tolist(), strict=True)),
         )
         if u.pos and u.neg:
             out.append(u)

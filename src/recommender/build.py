@@ -69,6 +69,7 @@ def build(
             "rating": None if pd.isna(g.rating) else float(g.rating),
             "rating_count": 0 if pd.isna(g.rating_count) else int(g.rating_count),
             "published": _date(getattr(g, "first_published", None)),
+            "scores": [0 if pd.isna(v) else int(v) for v in (getattr(g, f"score_{i}", None) for i in range(1, 6))],
         }
         for g in games.itertuples(index=False)
     ]

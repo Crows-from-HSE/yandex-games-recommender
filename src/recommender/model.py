@@ -25,7 +25,7 @@ POP_WEIGHT = 1.0
 NEG_WEIGHT = 1.0
 SEED_GAMES = 50  # стартовый профиль по жанрам = среднее этих самых популярных игр выбранных жанров
 GENRE_BOOST = 10.0  # базовая выдача с жанрами: сначала все игры выбранных жанров по популярности
-ARTIFACT_VERSION = 2
+ARTIFACT_VERSION = 3
 # «Похожа на X» показываем, только если сходство выше случайного: у случайных пар 99-й перцентиль ≈ 0,42,
 # у десятого ближайшего соседа 10-й перцентиль ≈ 0,46 (артефакты 2026-12-08).
 EXPLAIN_MIN_SIM = 0.4
@@ -41,10 +41,13 @@ CANDIDATES = 300  # разнообразие и реранкер работаю�
 # для него свои и крупнее (подбор в docs/dataset.md).
 RANKER_DIVERSITY = 1.5
 RANKER_DEVELOPER_PENALTY = 1.0
-# Реранкер учится на «сыграл», а понравится ли игра, лучше всего предсказывает её средний рейтинг
+# Реранкер учится на «сыграл», а понравится ли игра, лучше всего предсказывает её качество
 # (AUC 0,70 на отзывах против 0,54 у сходства по векторам, docs/dataset.md). К скору реранкера
-# прибавляется QUALITY_WEIGHT · стандартизованный рейтинг игры.
+# прибавляется QUALITY_WEIGHT · стандартизованное байесовское среднее оценок игры: у игр с парой оценок
+# оно не верит крайностям, а у игр без оценок равно априорному (сырой рейтинг там 0 или шум).
 QUALITY_WEIGHT = 1.0
+QUALITY_PRIOR = 4.0  # средняя оценка, к которой тянем игры с малым числом оценок
+QUALITY_PRIOR_VOTES = 20  # сколько «виртуальных» оценок у априорного среднего
 
 
 @dataclass(frozen=True)
@@ -131,11 +134,19 @@ class Recommender:
             dtype=np.float32,
         )
         self.has_cf = (np.linalg.norm(self.cf_part, axis=1) > 0.1).astype(np.float32)
-        known = np.isfinite(self.rating)
-        z = np.zeros(len(self.games), dtype=np.float32)
-        if known.sum() > 1:
-            z[known] = (self.rating[known] - self.rating[known].mean()) / (self.rating[known].std() + 1e-9)
-        self.rating_z = z  # без рейтинга — среднее, то есть 0
+        self.quality_z = self._quality_z()
+
+    def _quality_z(self) -> np.ndarray:
+        """Стандартизованное байесовское среднее по оценкам 1–5; без распределения оценок — по рейтингу."""
+        scores = np.array([g.get("scores") or [0, 0, 0, 0, 0] for g in self.games], dtype=np.float64)
+        votes = scores.sum(axis=1)
+        if votes.sum() > 0:
+            q = (scores @ np.arange(1, 6) + QUALITY_PRIOR * QUALITY_PRIOR_VOTES) / (votes + QUALITY_PRIOR_VOTES)
+        else:  # старые данные без score_1..5
+            q = np.where(np.isfinite(self.rating), self.rating, QUALITY_PRIOR)
+        if q.std() == 0:
+            return np.zeros(len(self.games), dtype=np.float32)
+        return ((q - q.mean()) / q.std()).astype(np.float32)
 
     # --- артефакты -------------------------------------------------------------------------------------------
 
@@ -281,14 +292,14 @@ class Recommender:
         if self.ranker is None:
             s[cand] = boosted[cand]
             return s
-        r = self.ranker.predict(features(self, ctx, cand, formula)) + self.quality_weight * self.rating_z[cand]
+        r = self.ranker.predict(features(self, ctx, cand, formula)) + self.quality_weight * self.quality_z[cand]
         s[cand] = (r - r.mean()) / (r.std() + 1e-9)  # одна шкала для MMR при любом наборе кандидатов
         return s
 
     def ranker_scores(self, ctx: Context, rows: np.ndarray) -> np.ndarray:
         """Скоры реранкера для любых игр, не только кандидатов (для проверки на явных оценках)."""
         formula = rank_scores(self.vectors, self.pop, ctx.liked, ctx.disliked, self.genre_seed(ctx.genres))
-        return self.ranker.predict(features(self, ctx, rows, formula)) + self.quality_weight * self.rating_z[rows]
+        return self.ranker.predict(features(self, ctx, rows, formula)) + self.quality_weight * self.quality_z[rows]
 
     def _diversify(
         self, s: np.ndarray, recent: list[int], k: int, diversity: float, developer_penalty: float

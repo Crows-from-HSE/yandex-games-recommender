@@ -94,12 +94,22 @@ def test_quality_weight_lifts_high_rated_games(rec, ranker):
     r = copy.copy(rec)
     r.ranker = ranker
     r.diversity = r.ranker_diversity = r.developer_penalty = 0
-    r.rating_z = np.zeros(len(r.games), dtype=np.float32)
+    r.quality_z = np.zeros(len(r.games), dtype=np.float32)
     star = r.row[PUZZLE_IDS[20]]
-    r.rating_z[star] = 10
+    r.quality_z[star] = 10
     r.quality_weight = 100
     assert r.next(liked=[PUZZLE_IDS[1]], k=1)[0].app_id == PUZZLE_IDS[20]
     ctx = Context(liked=[r.row[PUZZLE_IDS[1]]])
     rows = np.array([star, r.row[PUZZLE_IDS[2]]])
     s = r.ranker_scores(ctx, rows)
     assert s[0] > s[1]
+
+
+def test_quality_is_bayesian_average(rec):
+    r = copy.copy(rec)
+    one = {"scores": [0, 0, 0, 0, 1]}  # одна пятёрка — почти априорное среднее
+    many = {"scores": [0, 0, 0, 0, 500]}  # 500 пятёрок — действительно хорошая игра
+    bad = {"scores": [300, 0, 0, 0, 0]}
+    r.games = [*r.games[:-3], {**r.games[-3], **one}, {**r.games[-2], **many}, {**r.games[-1], **bad}]
+    z = r._quality_z()
+    assert z[-2] > z[-3] > z[-1]
