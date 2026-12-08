@@ -58,5 +58,8 @@ cards[0].to_dict()  # app_id, title, description, genres, image, play_url, score
 
 Готовы скрапер ([scraper/](scraper/README.md)) и модуль рекомендаций; бэкенд, фронтенд и стенд — в работе. Как мы работаем — [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Синтетические данные платформы
+Что даст адаптивной выдаче датасет, который Яндекс Игры могут собрать сами (показы, исход игры, телеметрия, причины отказа, случайный трафик): синтетический мир, откалиброванный по реальным данным, — [docs/synthetic.md](docs/synthetic.md). Пакет `recommender.synth`, запуск — `uv run python -m recommender.synth.experiment`.
+
 ## Лицензия
 [MIT](LICENSE)
