@@ -17,6 +17,7 @@ COLLECTIONS = {"editors_choice", "new"}
 GAME_COLUMNS = [
     "app_id", "title", "description", "developer_id", "rating", "rating_count", "age_rating",
     "cover_url", "play_url", "in_catalog", "first_published",
+    "score_1", "score_2", "score_3", "score_4", "score_5",
 ]  # fmt: skip
 
 
