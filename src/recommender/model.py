@@ -25,7 +25,7 @@ POP_WEIGHT = 1.0
 NEG_WEIGHT = 1.0
 SEED_GAMES = 50  # стартовый профиль по жанрам = среднее этих самых популярных игр выбранных жанров
 GENRE_BOOST = 10.0  # базовая выдача с жанрами: сначала все игры выбранных жанров по популярности
-ARTIFACT_VERSION = 3
+ARTIFACT_VERSION = 4
 # «Похожа на X» показываем, только если сходство выше случайного: у случайных пар 99-й перцентиль ≈ 0,42,
 # у десятого ближайшего соседа 10-й перцентиль ≈ 0,46 (артефакты 2026-12-08).
 EXPLAIN_MIN_SIM = 0.4
@@ -140,6 +140,9 @@ class Recommender:
         )
         self.has_cf = (np.linalg.norm(self.cf_part, axis=1) > 0.1).astype(np.float32)
         self.quality_z = self._quality_z()
+        self.female_share = np.array(
+            [np.nan if g.get("female_share") is None else g["female_share"] for g in self.games], dtype=np.float32
+        )
 
     def _quality_z(self) -> np.ndarray:
         """Стандартизованное байесовское среднее по оценкам 1–5; без распределения оценок — по рейтингу."""
@@ -220,15 +223,17 @@ class Recommender:
         shown: Iterable[int] = (),
         k: int = 1,
         personal: bool = True,
+        gender: str | None = None,
     ) -> list[Card]:
         """Следующие k игр. shown — всё, что игрок уже видел, в порядке показа, включая отмеченные.
 
         Показанные не повторяются. Персональная выдача разнообразится по последним показанным карточкам,
         поэтому порядок shown важен. personal=False — базовая выдача тем же интерфейсом, для сравнения на демо.
+        gender — m/f, если игрок указал пол на онбординге (необязательно).
         """
         liked, disliked, genres, shown = list(liked), list(disliked), list(genres), list(shown)
         if personal:
-            s = self.personal_scores(liked, disliked, genres, shown)
+            s = self.personal_scores(liked, disliked, genres, shown, gender=gender)
         else:
             s = self.scores(liked, disliked, genres, personal=False)
             s[self.rows([*shown, *liked, *disliked])] = -np.inf
@@ -255,6 +260,7 @@ class Recommender:
         genres: Iterable[str],
         shown: Iterable[int],
         exclude: Iterable[int] = (),
+        gender: str | None = None,
     ) -> tuple[np.ndarray, np.ndarray, Context, np.ndarray]:
         """Первый этап: CANDIDATES лучших по формуле среди непоказанных.
 
@@ -263,7 +269,7 @@ class Recommender:
         не считая их показанными (для метрики по хвосту в evaluate).
         """
         genres = list(genres)
-        ctx = Context(self.rows(liked), self.rows(disliked), genres, self.rows(shown))
+        ctx = Context(self.rows(liked), self.rows(disliked), genres, self.rows(shown), gender)
         formula = rank_scores(self.vectors, self.pop, ctx.liked, ctx.disliked, self.genre_seed(genres))
         s = formula.copy()
         seen = list({*ctx.shown, *ctx.liked, *ctx.disliked})
@@ -285,12 +291,13 @@ class Recommender:
         genres: Iterable[str] = (),
         shown: Iterable[int] = (),
         exclude: Iterable[int] = (),
+        gender: str | None = None,
     ) -> np.ndarray:
         """Скоры персональной выдачи без разнообразия; у не попавших в кандидаты и показанных — −inf.
 
         Без реранкера это формула (с ротацией жанров), с реранкером — его стандартизованные скоры.
         """
-        cand, formula, ctx, boosted = self.candidates(liked, disliked, genres, shown, exclude)
+        cand, formula, ctx, boosted = self.candidates(liked, disliked, genres, shown, exclude, gender)
         s = np.full(len(self.games), -np.inf, dtype=np.float64)
         if not len(cand):
             return s

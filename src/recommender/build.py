@@ -55,6 +55,7 @@ def build(
     chosen = {"hybrid": lambda: features.hybrid_vectors(content, cf), "content": lambda: content, "cf": lambda: cf}
     vectors = chosen[parts]().astype(np.float32)
     pop = features.popularity(ds.plays, games).astype(np.float32)
+    female = features.female_share(ds.plays, games, ds.gender)
 
     genre_names = ds.genres.groupby("app_id").name.agg(list)
     records = [
@@ -73,6 +74,8 @@ def build(
         }
         for g in games.itertuples(index=False)
     ]
+    for rec_, share in zip(records, female, strict=True):
+        rec_["female_share"] = None if np.isnan(share) else round(float(share), 4)
     counts = ds.genres.groupby(["name", "title"]).size().reset_index(name="games")
     onboarding = [
         {"name": r.name, "title": r.title, "games": int(r.games)}
@@ -105,7 +108,7 @@ def build_with_ranker(ds: Dataset, ranker_users: int = 5000, seed: int = 0, **bu
     names = pick_users(ds, ranker_users, seed)
     is_ranker = ds.plays.nickname.isin(names)
     rec = build(replace(ds, plays=ds.plays[~is_ranker]), **build_kwargs)
-    data = rerank.simulate(rec, make_users(ds.plays[is_ranker], ds.genres), seed=seed)
+    data = rerank.simulate(rec, make_users(ds.plays[is_ranker], ds.genres, ds.gender), seed=seed)
     rec.ranker = rerank.train(data, seed=seed)
     rec.meta["ranker"] = {"players": len(names), "groups": len(data.group), "rows": len(data.y)}
     return rec

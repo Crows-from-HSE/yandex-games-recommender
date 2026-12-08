@@ -48,7 +48,11 @@ FEATURES = [
     "step",  # сколько карточек уже показано
     "recent_max_sim",  # сходство с последними показанными
     "same_dev_last",  # тот же разработчик, что у предыдущей карточки
+    "user_female",  # пол игрока: 1 — ж, 0 — м, пропуск — не указал (#16)
+    "item_female_share",  # доля девушек среди игроков игры
+    "gender_fit",  # доля пола игрока среди игроков игры
 ]
+GENDER_FEATURES = ["user_female", "item_female_share", "gender_fit"]
 MODEL_FILE = "ranker.txt"
 
 
@@ -60,6 +64,7 @@ class Context:
     disliked: list[int] = field(default_factory=list)
     genres: list[str] = field(default_factory=list)
     shown: list[int] = field(default_factory=list)  # в порядке показа
+    gender: str | None = None  # m/f, если игрок указал на онбординге
 
 
 def _sims(part: np.ndarray, rows: np.ndarray, ctx_rows: list[int]) -> tuple[np.ndarray, np.ndarray]:
@@ -91,6 +96,9 @@ def features(rec: Recommender, ctx: Context, rows: np.ndarray, formula: np.ndarr
     last_dev = rec.developer[ctx.shown[-1]] if ctx.shown else -1
     same_dev = ((rec.developer[rows] == last_dev) & (last_dev >= 0)).astype(np.float32)
     n = len(rows)
+    share = rec.female_share[rows]
+    user_female = {"f": 1.0, "m": 0.0}.get(ctx.gender or "", np.nan)
+    gender_fit = share if ctx.gender == "f" else 1 - share if ctx.gender == "m" else np.full(n, np.nan)
     cols = [
         formula[rows],
         rank[rows],
@@ -111,6 +119,9 @@ def features(rec: Recommender, ctx: Context, rows: np.ndarray, formula: np.ndarr
         np.full(n, len(ctx.shown)),
         recent_max,
         same_dev,
+        np.full(n, user_female),
+        share,
+        gender_fit,
     ]
     return np.column_stack(cols).astype(np.float32)
 
@@ -147,6 +158,12 @@ class TrainingData:
     group: np.ndarray  # размеры групп подряд: одна группа = кандидаты одного шага сессии
     users: np.ndarray  # номер игрока для каждой группы, чтобы делить на обучение и валидацию
 
+    def without(self, names: list[str]) -> TrainingData:
+        """Те же данные, но признаки names — пропуски: модель их не увидит (абляция)."""
+        x = self.x.copy()
+        x[:, [FEATURES.index(n) for n in names]] = np.nan
+        return TrainingData(x, self.y, self.group, self.users)
+
     def save(self, path: Path) -> None:
         np.savez_compressed(path, x=self.x, y=self.y, group=self.group, users=self.users)
 
@@ -169,7 +186,7 @@ def simulate(
         liked, disliked, shown = [], [], []
         for step in range(cards):
             if step in record:
-                cand, formula, ctx, _ = rec.candidates(liked, disliked, u.genres, shown)
+                cand, formula, ctx, _ = rec.candidates(liked, disliked, u.genres, shown, gender=u.gender)
                 label = np.isin(cand, list(history))
                 if label.any() and not label.all():
                     neg = np.flatnonzero(~label)
@@ -181,7 +198,7 @@ def simulate(
                     ys.append(label[keep].astype(np.float32))
                     groups.append(len(keep))
                     owners.append(n)
-            cards_ = rec.next(liked, disliked, u.genres, shown=shown)
+            cards_ = rec.next(liked, disliked, u.genres, shown=shown, gender=u.gender)
             if not cards_:
                 break
             a = cards_[0].app_id

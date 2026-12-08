@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pandas as pd
@@ -27,6 +27,7 @@ class Dataset:
     genres: pd.DataFrame  # app_id, name, title
     tags: pd.DataFrame  # app_id, tag_id, games_count
     plays: pd.DataFrame  # nickname, app_id, last_played_at
+    gender: pd.Series = field(default_factory=lambda: pd.Series(dtype=str))  # nickname → m/f, только известные
 
 
 def load(export_dir: Path = DEFAULT_EXPORT) -> Dataset:
@@ -42,11 +43,16 @@ def load(export_dir: Path = DEFAULT_EXPORT) -> Dataset:
         pd.read_csv(export_dir / "tags.csv", usecols=["tag_id", "games_count"]), on="tag_id"
     )
     plays = pd.read_csv(export_dir / "player_games.csv", parse_dates=["last_played_at"])
+    gender = pd.Series(dtype=str)
+    if (export_dir / "player_gender.csv").exists():  # scraper: python -m yagames.gender
+        g = pd.read_csv(export_dir / "player_gender.csv", dtype=str).dropna()
+        gender = g[g.gender.isin(["m", "f"])].set_index("nickname").gender
     return Dataset(
         games=games,
         genres=genres[genres.app_id.isin(keep)][["app_id", "name", "title"]].reset_index(drop=True),
         tags=tags[tags.app_id.isin(keep)][["app_id", "tag_id", "games_count"]].reset_index(drop=True),
         plays=plays[plays.app_id.isin(keep)].reset_index(drop=True),
+        gender=gender,
     )
 
 

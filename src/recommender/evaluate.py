@@ -43,6 +43,7 @@ MIN_REVIEWS = 6  # автор отзывов попадает в explicit, ес�
 class TestUser:
     history: list[int]  # app_id по времени
     genres: list[str]  # что игрок выбрал бы на онбординге
+    gender: str | None = None  # m/f, если известен (scraper: yagames.gender)
 
 
 @dataclass
@@ -63,13 +64,14 @@ def pick_users(ds: Dataset, n: int, seed: int, exclude: set[str] = frozenset()) 
     return set(rng.choice(eligible, size=min(n, len(eligible)), replace=False).tolist())
 
 
-def make_users(plays: pd.DataFrame, genres: pd.DataFrame) -> list[TestUser]:
+def make_users(plays: pd.DataFrame, genres: pd.DataFrame, gender: pd.Series | None = None) -> list[TestUser]:
     genre_names = genres.groupby("app_id").name.agg(list)
     users = []
-    for _, g in plays.sort_values(["nickname", "last_played_at"]).groupby("nickname"):
+    gender = gender if gender is not None else pd.Series(dtype=str)
+    for nick, g in plays.sort_values(["nickname", "last_played_at"]).groupby("nickname"):
         history = g.app_id.tolist()
         counts = pd.Series([n for a in history for n in genre_names.get(a, []) if n not in SKIP_GENRES])
-        users.append(TestUser(history, counts.value_counts().index[:2].tolist()))
+        users.append(TestUser(history, counts.value_counts().index[:2].tolist(), gender.get(nick)))
     return users
 
 
@@ -82,8 +84,8 @@ def split(
     is_test, is_ranker = ds.plays.nickname.isin(test), ds.plays.nickname.isin(ranker)
     return (
         replace(ds, plays=ds.plays[~is_test & ~is_ranker]),
-        make_users(ds.plays[is_test], ds.genres),
-        make_users(ds.plays[is_ranker], ds.genres),
+        make_users(ds.plays[is_test], ds.genres, ds.gender),
+        make_users(ds.plays[is_ranker], ds.genres, ds.gender),
     )
 
 
@@ -127,9 +129,9 @@ def static_protocol(rec: Recommender, tests: list[TestUser], personal: bool) -> 
         seeds = u.history[:SEEDS]
         targets = set(rec.rows(u.history[SEEDS:]))
 
-        def score(exclude=(), seeds=seeds):
+        def score(exclude=(), seeds=seeds, gender=u.gender):
             if personal:
-                return rec.personal_scores(liked=seeds, shown=seeds, exclude=exclude)
+                return rec.personal_scores(liked=seeds, shown=seeds, exclude=exclude, gender=gender)
             s = rec.scores(personal=False)
             s[rec.rows(seeds)] = -np.inf
             s[list(exclude)] = -np.inf
@@ -166,7 +168,7 @@ def session_protocol(rec: Recommender, tests: list[TestUser], personal: bool) ->
         history = set(u.history)
         liked, disliked, shown = [], [], []
         for step in range(CARDS):
-            cards = rec.next(liked, disliked, u.genres, shown=shown, personal=personal)
+            cards = rec.next(liked, disliked, u.genres, shown=shown, personal=personal, gender=u.gender)
             if not cards:
                 break
             a = cards[0].app_id
@@ -245,7 +247,8 @@ def evaluate(
     model: Ranker | None = None
     importance = pd.DataFrame()
     if ranker:
-        cache = cache_dir / f"ranker-data-seed{seed}-users{ranker_users}.npz" if cache_dir else None
+        name = f"ranker-data-seed{seed}-users{ranker_users}-f{len(rerank.FEATURES)}.npz"
+        cache = cache_dir / name if cache_dir else None
         if cache and cache.exists():
             data = rerank.TrainingData.load(cache)
             log.info("обучающие данные реранкера из %s", cache)
