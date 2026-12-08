@@ -11,10 +11,12 @@ DEFAULT_EXPORT = Path("data/export")
 
 # Жанры каталога, которые не про вкус: служебные подборки и то, что не предлагаем на онбординге.
 SERVICE_GENRES = {"editors_choice", "new", "for_babies", "casino"}
+# Подборки каталога, а не жанры: на карточке не показываем.
+COLLECTIONS = {"editors_choice", "new"}
 
 GAME_COLUMNS = [
     "app_id", "title", "description", "developer_id", "rating", "rating_count", "age_rating",
-    "cover_url", "play_url", "in_catalog",
+    "cover_url", "play_url", "in_catalog", "first_published",
 ]  # fmt: skip
 
 
@@ -27,7 +29,7 @@ class Dataset:
 
 
 def load(export_dir: Path = DEFAULT_EXPORT) -> Dataset:
-    games = pd.read_csv(export_dir / "games.csv", usecols=GAME_COLUMNS)
+    games = pd.read_csv(export_dir / "games.csv", usecols=lambda c: c in GAME_COLUMNS)
     # 18+ в выдачу не берём: в историях игроков их нет совсем, без авторизации их не видно
     games = games[(games.in_catalog == 1) & (games.age_rating != "18+")]
     games = games.drop(columns="in_catalog").sort_values("app_id").reset_index(drop=True)
@@ -45,3 +47,16 @@ def load(export_dir: Path = DEFAULT_EXPORT) -> Dataset:
         tags=tags[tags.app_id.isin(keep)][["app_id", "tag_id", "games_count"]].reset_index(drop=True),
         plays=plays[plays.app_id.isin(keep)].reset_index(drop=True),
     )
+
+
+def load_reviews(export_dir: Path = DEFAULT_EXPORT, games: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Отзывы из Яндекс Отзывов с оценкой 1–5: author_id, app_id, rating, created_at. Без анонимных."""
+    reviews = pd.read_csv(
+        export_dir / "ugc_reviews.csv",
+        usecols=["author_id", "app_id", "rating", "created_at"],
+        dtype={"author_id": str},
+    )
+    reviews = reviews.dropna(subset=["author_id", "rating"])
+    if games is not None:
+        reviews = reviews[reviews.app_id.isin(games.app_id)]
+    return reviews.reset_index(drop=True)

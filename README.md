@@ -21,8 +21,10 @@
 
 ```bash
 uv sync
-uv run python -m recommender build       # CSV скрапера из data/export/ → artifacts/ (~10 с, 53 МБ)
-uv run python -m recommender evaluate    # персональная выдача против базовой (~1 мин)
+uv run python -m recommender build --ranker   # CSV скрапера из data/export/ → artifacts/ (~10 мин)
+uv run python -m recommender build            # то же без реранкера (~10 с)
+uv run python -m recommender evaluate         # персональная выдача против базовой (~4 мин)
+uv run python -m recommender evaluate --ranker --reviews   # плюс реранкер и проверка на оценках (~25 мин)
 uv run python -m recommender demo --genres race --liked 272081
 ```
 
@@ -49,6 +51,8 @@ cards[0].to_dict()  # app_id, title, description, genres, image, play_url, score
 ```
 
 `because_title` — игра из «интересно», на которую карточка похожа: для подписи «Потому что вам понравилась …». Если сходство слабое, поле пустое.
+
+Выдача двухэтапная: формула отбирает 300 кандидатов, обученный реранкер (LightGBM) их упорядочивает. Если в `artifacts/` есть `ranker.txt`, реранкер включается сам; без него работает формула. После обновления модуля артефакты нужно пересобрать: `Recommender.load` проверяет их версию.
 
 Порядок `shown` важен: выдача разнообразится по последним показанным карточкам (клоны и тот же разработчик подряд), а до первого «интересно» чередует выбранные жанры.
 

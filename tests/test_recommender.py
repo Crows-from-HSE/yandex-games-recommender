@@ -75,7 +75,7 @@ def test_card_fields(rec):
 def test_evaluate_personal_beats_baseline(dataset):
     tables = evaluate(dataset, users=20, session_users=10)
     static = tables["static"].set_index("выдача")
-    assert static.loc["персональная", "HR@10"] >= static.loc["базовая: популярность", "HR@10"]
+    assert static.loc["персональная: формула", "HR@10"] >= static.loc["базовая: популярность", "HR@10"]
     assert len(tables["session"]) == 2
 
 
@@ -83,3 +83,12 @@ def test_cli_build_and_demo(export_dir, tmp_path, capsys):
     assert main(["build", "--data", str(export_dir), "--out", str(tmp_path)]) == 0
     assert main(["demo", "--artifacts", str(tmp_path), "--liked", str(RACE_IDS[1]), "-k", "2"]) == 0
     assert "похожа на «race 1»" in capsys.readouterr().out
+
+
+def test_card_hides_collections_and_names_all_genres(rec):
+    card = rec.next(genres=["race"], k=1)[0]  # у RACE_IDS[0] есть подборка «Новые»
+    first = rec.next(liked=[], shown=[], k=60, personal=False)
+    titles = {t for c in first for t in c.genres}
+    assert "Новые" not in titles and "new" not in titles
+    assert all(t in {"Гоночные игры", "Головоломки", "Казуальные"} for t in titles)
+    assert card.genres

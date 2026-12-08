@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -19,6 +20,11 @@ log = logging.getLogger(__name__)
 
 
 PARTS = ("hybrid", "content", "cf")
+
+
+def _date(value) -> str | None:
+    """Дата публикации ГГГГ-ММ-ДД из строки скрапера «2018-11-15 16:21:27+03:00»."""
+    return None if value is None or pd.isna(value) else str(value)[:10]
 
 
 def _clean(value) -> str | None:
@@ -61,6 +67,8 @@ def build(
             "play_url": _clean(g.play_url) or f"https://yandex.ru/games/app/{int(g.app_id)}",
             "developer_id": None if pd.isna(g.developer_id) else int(g.developer_id),
             "rating": None if pd.isna(g.rating) else float(g.rating),
+            "rating_count": 0 if pd.isna(g.rating_count) else int(g.rating_count),
+            "published": _date(getattr(g, "first_published", None)),
         }
         for g in games.itertuples(index=False)
     ]
@@ -71,14 +79,32 @@ def build(
         if r.name not in SERVICE_GENRES
     ]
     meta = {
-        "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "built_at": datetime.now(UTC).date().isoformat(),
         "games": len(records),
         "players": int(ds.plays.nickname.nunique()),
         "parts": parts,
         "text": str(text_embeddings.name) if text_embeddings else "tfidf",
+        "genre_titles": dict(ds.genres[["name", "title"]].drop_duplicates("name").itertuples(index=False)),
         "dims": {
             "content": 0 if content is None else int(content.shape[1]),
             "cf": 0 if cf is None else int(cf.shape[1]),
         },
     }
     return Recommender(records, vectors, pop, onboarding, meta)
+
+
+def build_with_ranker(ds: Dataset, ranker_users: int = 5000, seed: int = 0, **build_kwargs) -> Recommender:
+    """Векторы — на всех игроках, кроме ranker_users; на них имитируем сессии и учим реранкер.
+
+    Игроки реранкера не должны попасть в обучение векторов: иначе их сходства по cf «подсмотрены».
+    """
+    from . import rerank
+    from .evaluate import make_users, pick_users
+
+    names = pick_users(ds, ranker_users, seed)
+    is_ranker = ds.plays.nickname.isin(names)
+    rec = build(replace(ds, plays=ds.plays[~is_ranker]), **build_kwargs)
+    data = rerank.simulate(rec, make_users(ds.plays[is_ranker], ds.genres), seed=seed)
+    rec.ranker = rerank.train(data, seed=seed)
+    rec.meta["ranker"] = {"players": len(names), "groups": len(data.group), "rows": len(data.y)}
+    return rec
