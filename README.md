@@ -31,14 +31,19 @@ uv run python -m recommender demo --genres race --liked 272081
 ```python
 from recommender import Recommender
 
-rec = Recommender.load("artifacts")          # один раз при старте, дальше — только numpy
-rec.onboarding_genres()                      # [{"name": "race", "title": "Гоночные игры", "games": 629}, ...]
+# один раз при старте, дальше — только numpy
+rec = Recommender.load("artifacts")
+
+# жанры для первого экрана: [{"name": "race", "title": "Гоночные игры", "games": 629}, ...]
+rec.onboarding_genres()
+
 cards = rec.next(
-    liked=[272081], disliked=[96247],        # app_id из ответов игрока
-    genres=["race"],                         # выбор на онбординге, можно пустой
-    shown=[...],                             # всё, что игрок уже видел
+    liked=[272081],  # app_id из ответов игрока
+    disliked=[96247],
+    genres=["race"],  # выбор на онбординге, можно пустой
+    shown=[],  # всё, что игрок уже видел
     k=1,
-    personal=True,                           # False — базовая выдача тем же интерфейсом
+    personal=True,  # False — базовая выдача тем же интерфейсом
 )
 cards[0].to_dict()  # app_id, title, description, genres, image, play_url, score, because, because_title
 ```
