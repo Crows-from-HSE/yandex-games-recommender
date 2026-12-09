@@ -50,6 +50,8 @@ FEATURES = [
     "same_dev_last",  # тот же разработчик, что у предыдущей карточки
     # Доля девушек среди игроков игры (#16). Пол самого игрока проверяли — не помогает (docs/dataset.md).
     "item_female_share",
+    "seq_score",  # SASRec: насколько игра похожа на следующую после «интересно» по порядку (#24)
+    "seq_rank",  # место игры в выдаче SASRec
 ]
 MODEL_FILE = "ranker.txt"
 
@@ -62,6 +64,16 @@ class Context:
     disliked: list[int] = field(default_factory=list)
     genres: list[str] = field(default_factory=list)
     shown: list[int] = field(default_factory=list)  # в порядке показа
+    seq: np.ndarray | None = None  # оценки SASRec по «интересно» в порядке ответов (#24), если модель есть
+
+
+def _seq_features(ctx: Context, rows: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
+    if ctx.seq is None:
+        nan = np.full(n, np.nan, dtype=np.float32)
+        return nan, nan
+    rank = np.empty(len(ctx.seq), dtype=np.float32)
+    rank[np.argsort(-ctx.seq, kind="stable")] = np.arange(len(ctx.seq))
+    return ctx.seq[rows], rank[rows]
 
 
 def _sims(part: np.ndarray, rows: np.ndarray, ctx_rows: list[int]) -> tuple[np.ndarray, np.ndarray]:
@@ -114,6 +126,7 @@ def features(rec: Recommender, ctx: Context, rows: np.ndarray, formula: np.ndarr
         recent_max,
         same_dev,
         rec.female_share[rows],
+        *_seq_features(ctx, rows, n),
     ]
     return np.column_stack(cols).astype(np.float32)
 

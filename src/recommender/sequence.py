@@ -4,7 +4,9 @@
 Вход — номера игр в строках каталога Recommender, выход — оценка для каждой из ~20 тыс. игр. Эмбеддинги
 игр общие для входа и выхода. Обучается полным softmax по каталогу на историях обучающих игроков.
 
-Нужен torch (группа зависимостей embed): uv sync --group embed.
+Нужен torch (группа зависимостей embed): uv sync --group embed. Для сервиса torch не нужен: NumpySequence —
+тот же прямой проход на numpy (0,4 мс на вызов). torch и LightGBM в одном процессе на macOS зависают (две
+библиотеки OpenMP), поэтому обучение SASRec и реранкера запускаем разными процессами.
 """
 
 from __future__ import annotations
@@ -181,6 +183,10 @@ class SequenceModel:
             x = torch.from_numpy(_pad([np.asarray(history)], MAX_LEN)).to(self.device)
             return self.model.logits(self.model.hidden(x)[:, -1])[0].float().cpu().numpy()
 
+    def to_numpy(self) -> NumpySequence:
+        state = {k: v.detach().float().cpu().numpy() for k, v in self.model.state_dict().items() if k != "causal"}
+        return NumpySequence(state, self.cfg.heads)
+
     def save(self, path: Path) -> None:
         import torch
 
@@ -196,3 +202,55 @@ class SequenceModel:
         model.load_state_dict(blob["state"])
         model.eval()
         return cls(model, blob["n_items"], cfg)
+
+
+class NumpySequence:
+    """Тот же SASRec без torch: прямой проход на numpy для сервиса (веса из SequenceModel.to_numpy)."""
+
+    def __init__(self, weights: dict[str, np.ndarray], heads: int):
+        self.w, self.heads = weights, heads
+        self.items = weights["items.weight"]  # (n + 1) × D, строка 0 — пустая позиция
+        self.dim = self.items.shape[1]
+        self.layers = sorted({int(k.split(".")[2]) for k in weights if k.startswith("encoder.layers.")})
+        self.out = np.ascontiguousarray(self.items[1:].T)  # D × n
+
+    @staticmethod
+    def _ln(x: np.ndarray, w: np.ndarray, b: np.ndarray, eps: float = 1e-5) -> np.ndarray:
+        mean = x.mean(-1, keepdims=True)
+        return (x - mean) / np.sqrt(x.var(-1, keepdims=True) + eps) * w + b
+
+    def hidden(self, history: np.ndarray) -> np.ndarray:
+        """Скрытое состояние последней позиции — как SASRec.hidden(...)[:, -1] в torch."""
+        seq = _pad([np.asarray(history)], MAX_LEN)[0]
+        keep = (seq != 0)[:, None]
+        x = (self.items[seq] * self.dim**0.5 + self.w["pos.weight"][:MAX_LEN]) * keep
+        heads, dh = self.heads, self.dim // self.heads
+        causal = np.triu(np.full((MAX_LEN, MAX_LEN), -np.inf), k=1)
+        for i in self.layers:
+            p = f"encoder.layers.{i}."
+            h = self._ln(x, self.w[p + "norm1.weight"], self.w[p + "norm1.bias"])
+            qkv = h @ self.w[p + "self_attn.in_proj_weight"].T + self.w[p + "self_attn.in_proj_bias"]
+            q, k, v = (t.reshape(MAX_LEN, heads, dh).transpose(1, 0, 2) for t in np.split(qkv, 3, axis=1))
+            att = q @ k.transpose(0, 2, 1) / np.sqrt(dh) + causal
+            att = np.exp(att - att.max(-1, keepdims=True))
+            att /= att.sum(-1, keepdims=True)
+            a = (att @ v).transpose(1, 0, 2).reshape(MAX_LEN, self.dim)
+            x = x + a @ self.w[p + "self_attn.out_proj.weight"].T + self.w[p + "self_attn.out_proj.bias"]
+            h = self._ln(x, self.w[p + "norm2.weight"], self.w[p + "norm2.bias"])
+            ff = np.maximum(h @ self.w[p + "linear1.weight"].T + self.w[p + "linear1.bias"], 0)
+            x = x + ff @ self.w[p + "linear2.weight"].T + self.w[p + "linear2.bias"]
+        return self._ln(x, self.w["norm.weight"], self.w["norm.bias"])[-1]
+
+    def scores(self, history) -> np.ndarray:
+        if len(history) == 0:
+            return np.zeros(self.out.shape[1], dtype=np.float32)
+        return (self.hidden(np.asarray(history)) @ self.out).astype(np.float32)
+
+    def save(self, path: Path) -> None:
+        np.savez(path, heads=self.heads, **self.w)
+
+    @classmethod
+    def load(cls, path: Path) -> NumpySequence:
+        with np.load(path) as blob:
+            weights = {k: blob[k].astype(np.float32) for k in blob.files if k != "heads"}
+            return cls(weights, int(blob["heads"]))

@@ -37,6 +37,9 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--ranker-users", type=int, default=5000)
     e.add_argument("--reviews", action="store_true", help="проверка на явных оценках из ugc_reviews.csv")
     e.add_argument("--cache-dir", type=Path, default=Path("data/eval/cache"), help="кеш обучающих данных реранкера")
+    e.add_argument(
+        "--sequence", type=Path, default=None, help="SASRec в numpy (sasrec.npz), обученный на том же разбиении"
+    )
 
     m = sub.add_parser("embed", help="эмбеддинги описаний моделью предложений, с продолжением после прерывания")
     m.add_argument("--data", type=Path, default=DEFAULT_EXPORT)
@@ -78,7 +81,8 @@ def main(argv: list[str] | None = None) -> int:
         reviews = load_reviews(args.data, ds.games) if args.reviews else None
         tables = evaluate(
             ds, args.users, args.session_users, args.seed,
-            ranker=args.ranker, ranker_users=args.ranker_users, reviews=reviews, cache_dir=args.cache_dir, **extra,
+            ranker=args.ranker, ranker_users=args.ranker_users, reviews=reviews,
+            cache_dir=args.cache_dir, sequence=args.sequence, **extra,
         )  # fmt: skip
         with pd.option_context("display.width", 200):
             for name, df in tables.items():
