@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from dataclasses import dataclass, replace
@@ -253,7 +254,10 @@ def evaluate(
     model: Ranker | None = None
     importance = pd.DataFrame()
     if ranker:
-        name = f"ranker-data-seed{seed}-users{ranker_users}-f{len(rerank.FEATURES)}.npz"
+        # ключ — сами имена признаков, а не их число: однажды выборка с другими 26 признаками подошла
+        # под имя «f26» и реранкер обучился на перепутанных колонках
+        features_key = hashlib.sha1(",".join(rerank.FEATURES).encode()).hexdigest()[:10]
+        name = f"ranker-data-seed{seed}-users{ranker_users}-{features_key}.npz"
         cache = cache_dir / name if cache_dir else None
         if cache and cache.exists():
             data = rerank.TrainingData.load(cache)
