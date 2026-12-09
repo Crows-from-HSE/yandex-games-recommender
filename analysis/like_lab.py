@@ -49,7 +49,7 @@ def quality(games: pd.DataFrame) -> pd.DataFrame:
     n = s.sum(1)
     share = s / np.maximum(n, 1)[:, None]
     mean = (s * np.arange(1, 6)).sum(1) / np.maximum(n, 1)
-    prior, m = 4.0, 20  # байесовское среднее: у игр с парой оценок не верим крайностям
+    prior, m = 4.0, 20  # байесовское среднее: у игр с 10–30 оценками не верим крайностям, скрытые (< 10) — априорное
     return pd.DataFrame(
         {
             "q_mean": np.where(n > 0, mean, np.nan),
