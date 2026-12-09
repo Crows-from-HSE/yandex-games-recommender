@@ -43,3 +43,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff.lint.per-file-ignores]
+# отчёт — в основном текст абзацев и подписей к рисункам, переносить их построчно — хуже читается
+"analysis/report.py" = ["E501"]
