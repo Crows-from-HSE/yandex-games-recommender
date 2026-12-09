@@ -78,3 +78,17 @@ def test_sequence_in_recommender_candidates_features_and_artifacts(rec, tmp_path
     assert loaded.sequence is not None
     a = [c.app_id for c in loaded.next(liked=[PUZZLE_IDS[2]], k=5)]
     assert a == [c.app_id for c in r.next(liked=[PUZZLE_IDS[2]], k=5)]
+
+
+def test_build_with_ranker_and_sequence(dataset, tmp_path):
+    from recommender.build import build_with_ranker
+
+    seq = random_sequence(len(dataset.games))
+    rec = build_with_ranker(dataset, ranker_users=40, sequence=seq)
+    assert rec.sequence is seq and rec.ranker is not None
+    rec.save(tmp_path)
+    loaded = Recommender.load(tmp_path)
+    assert loaded.sequence is not None and loaded.ranker is not None
+    assert len(loaded.next(liked=[RACE_IDS[1]], shown=[RACE_IDS[1]], k=3)) == 3
+    with pytest.raises(ValueError, match="другом каталоге"):
+        build_with_ranker(dataset, ranker_users=40, sequence=random_sequence(len(dataset.games) + 5))

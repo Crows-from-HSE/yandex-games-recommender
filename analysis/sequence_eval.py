@@ -42,6 +42,7 @@ def main() -> None:
     ap.add_argument("--layers", type=int, default=2)
     ap.add_argument("--heads", type=int, default=2)
     ap.add_argument("--patience", type=int, default=3)
+    ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--cache", type=Path, default=CACHE)
     ap.add_argument("--out", type=Path, default=OUT)
     args = ap.parse_args()
@@ -56,7 +57,9 @@ def main() -> None:
     if seq is None or args.continue_training:
         seqs = sequences(train.plays, row)
         log.info("историй для обучения: %d [%.0f с]", len(seqs), time.time() - t0)
-        cfg = SeqConfig(epochs=args.epochs, dim=args.dim, layers=args.layers, heads=args.heads, patience=args.patience)
+        cfg = SeqConfig(
+            epochs=args.epochs, dim=args.dim, layers=args.layers, heads=args.heads, patience=args.patience, lr=args.lr
+        )
         seq = SequenceModel.train(seqs, len(rec.games), cfg, init=seq)
         args.cache.parent.mkdir(parents=True, exist_ok=True)
         seq.save(args.cache)
