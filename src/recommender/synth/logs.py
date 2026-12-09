@@ -33,6 +33,23 @@ class Logs:
         return len(self.user)
 
 
+def play_outcomes(
+    world: World, users: Users, u: np.ndarray, item: np.ndarray, rng, rate_base: float = 0.05, common: bool = False
+) -> dict:
+    """Что происходит, если игрок запустил игру: полезность, «понравилась» (вернулся через неделю) и то,
+    что платформа видит сразу, — минуты в игре, выход за 30 секунд и (иногда) звёзды."""
+    util = utility(world, users, u, item, common=common)
+    n = len(u)
+    rated = rng.random(n) < rate_base + 0.1 * np.abs(np.tanh(util))
+    return {
+        "utility": util,
+        "liked": (util > 0).astype(int),
+        "minutes": np.exp(2.0 + 0.7 * util + 0.5 * rng.standard_normal(n)),
+        "quit30": util + 0.5 * rng.standard_normal(n) < -1.2,
+        "stars": np.where(rated, np.clip(np.round(3 + 1.3 * util + 0.5 * rng.standard_normal(n)), 1, 5), 0).astype(int),
+    }
+
+
 def exposure_probs(world: World) -> np.ndarray:
     w = np.exp(POPULARITY_POWER * world.popularity)
     return w / w.sum()
@@ -56,13 +73,13 @@ def generate(
     item[is_random] = rng.integers(0, world.n_items, is_random.sum())
 
     clicked = appeal(world, users, u, item) > 0
-    util = utility(world, users, u, item)
+    out = play_outcomes(world, users, u, item, rng, rate_base)
     played = clicked
-    liked = np.where(played, (util > 0).astype(int), -1)
-    minutes = np.where(played, np.exp(2.0 + 0.7 * util + 0.5 * rng.standard_normal(len(u))), 0.0)
-    quit30 = played & (util + 0.5 * rng.standard_normal(len(u)) < -1.2)
-    rated = played & (rng.random(len(u)) < rate_base + 0.1 * np.abs(np.tanh(util)))
-    stars = np.where(rated, np.clip(np.round(3 + 1.3 * util + 0.5 * rng.standard_normal(len(u))), 1, 5), 0)
+    liked = np.where(played, out["liked"], -1)
+    minutes = np.where(played, out["minutes"], 0.0)
+    quit30 = played & out["quit30"]
+    stars = np.where(played, out["stars"], 0)
+    util = out["utility"]
     asked = played & (liked == 0) & (rng.random(len(u)) < reason_share)
     why = np.full(len(u), -1)
     if asked.any():
