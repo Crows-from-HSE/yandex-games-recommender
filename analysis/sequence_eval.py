@@ -24,7 +24,7 @@ from recommender.model import rank_scores
 from recommender.sequence import SeqConfig, SequenceModel, sequences
 
 CACHE = Path("data/eval/cache/sasrec.pt")
-OUT = Path("data/eval/sequence.json")
+OUT = Path("data/eval/sequence.json")  # по умолчанию; --cache и --out меняют пути для вариантов модели
 log = logging.getLogger("sequence_eval")
 
 
@@ -38,6 +38,12 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--continue-training", action="store_true", help="дообучить сохранённую модель")
     ap.add_argument("--epochs", type=int, default=30)
+    ap.add_argument("--dim", type=int, default=64)
+    ap.add_argument("--layers", type=int, default=2)
+    ap.add_argument("--heads", type=int, default=2)
+    ap.add_argument("--patience", type=int, default=3)
+    ap.add_argument("--cache", type=Path, default=CACHE)
+    ap.add_argument("--out", type=Path, default=OUT)
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("recommender.build").setLevel(logging.WARNING)
@@ -46,16 +52,17 @@ def main() -> None:
     train, tests, _ = split(ds, 2000, 0, 5000)
     rec = build(train)
     row = pd.Series(np.arange(len(rec.games)), index=[g["app_id"] for g in rec.games])
-    seq = SequenceModel.load(CACHE) if CACHE.exists() else None
+    seq = SequenceModel.load(args.cache) if args.cache.exists() else None
     if seq is None or args.continue_training:
         seqs = sequences(train.plays, row)
         log.info("историй для обучения: %d [%.0f с]", len(seqs), time.time() - t0)
-        cfg = SeqConfig(epochs=args.epochs)
+        cfg = SeqConfig(epochs=args.epochs, dim=args.dim, layers=args.layers, heads=args.heads, patience=args.patience)
         seq = SequenceModel.train(seqs, len(rec.games), cfg, init=seq)
-        CACHE.parent.mkdir(parents=True, exist_ok=True)
-        seq.save(CACHE)
+        args.cache.parent.mkdir(parents=True, exist_ok=True)
+        seq.save(args.cache)
+        seq.to_numpy().save(args.cache.with_suffix(".npz"))
     else:
-        log.info("SASRec из %s", CACHE)
+        log.info("SASRec из %s", args.cache)
 
     head = set(np.argsort(-rec.pop)[:HEAD].tolist())
     scorers = {
@@ -91,7 +98,7 @@ def main() -> None:
         for n, m in rows.items()
     ])  # fmt: skip
     print(table.round(3).to_string(index=False))
-    OUT.write_text(json.dumps(table.to_dict(orient="records"), ensure_ascii=False, indent=2))
+    args.out.write_text(json.dumps(table.to_dict(orient="records"), ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
