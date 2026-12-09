@@ -21,7 +21,7 @@ from recommender.build import build
 from recommender.data import load
 from recommender.evaluate import HEAD, SEEDS, split
 from recommender.model import rank_scores
-from recommender.sequence import SequenceModel, sequences
+from recommender.sequence import SeqConfig, SequenceModel, sequences
 
 CACHE = Path("data/eval/cache/sasrec.pt")
 OUT = Path("data/eval/sequence.json")
@@ -33,6 +33,12 @@ def z(x: np.ndarray) -> np.ndarray:
 
 
 def main() -> None:
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--continue-training", action="store_true", help="дообучить сохранённую модель")
+    ap.add_argument("--epochs", type=int, default=30)
+    args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     logging.getLogger("recommender.build").setLevel(logging.WARNING)
     t0 = time.time()
@@ -40,15 +46,16 @@ def main() -> None:
     train, tests, _ = split(ds, 2000, 0, 5000)
     rec = build(train)
     row = pd.Series(np.arange(len(rec.games)), index=[g["app_id"] for g in rec.games])
-    if CACHE.exists():
-        seq = SequenceModel.load(CACHE)
-        log.info("SASRec из %s", CACHE)
-    else:
+    seq = SequenceModel.load(CACHE) if CACHE.exists() else None
+    if seq is None or args.continue_training:
         seqs = sequences(train.plays, row)
         log.info("историй для обучения: %d [%.0f с]", len(seqs), time.time() - t0)
-        seq = SequenceModel.train(seqs, len(rec.games))
+        cfg = SeqConfig(epochs=args.epochs)
+        seq = SequenceModel.train(seqs, len(rec.games), cfg, init=seq)
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         seq.save(CACHE)
+    else:
+        log.info("SASRec из %s", CACHE)
 
     head = set(np.argsort(-rec.pop)[:HEAD].tolist())
     scorers = {

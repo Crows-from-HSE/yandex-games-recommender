@@ -116,8 +116,12 @@ class SequenceModel:
         self.device = next(model.parameters()).device
 
     @classmethod
-    def train(cls, seqs: list[np.ndarray], n_items: int, cfg: SeqConfig | None = None) -> SequenceModel:
-        """Обучение на историях; 5% игроков — валидация для ранней остановки по HR@10 следующей игры."""
+    def train(
+        cls, seqs: list[np.ndarray], n_items: int, cfg: SeqConfig | None = None, init: SequenceModel | None = None
+    ) -> SequenceModel:
+        """Обучение на историях; 5% игроков — валидация для ранней остановки по HR@10 следующей игры.
+
+        init — продолжить обучение уже обученной модели (та же валидация: разбиение зависит только от seed)."""
         import torch
         from torch import nn
 
@@ -129,11 +133,15 @@ class SequenceModel:
         valid = [seqs[i] for i in order[:n_valid]]
         train = [seqs[i] for i in order[n_valid:]]
         device = _device()
-        model = _model(n_items, cfg).to(device)
+        model = init.model if init is not None else _model(n_items, cfg).to(device)
         opt = torch.optim.Adam(model.parameters(), lr=cfg.lr)
         loss_fn = nn.CrossEntropyLoss(ignore_index=-1)
         padded = _pad(train, MAX_LEN + 1)  # вход — первые MAX_LEN, цель — сдвиг на одну
-        best, best_state, bad, t0 = -1.0, None, 0, time.time()
+        best, bad, t0 = -1.0, 0, time.time()
+        best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+        if init is not None:  # точка отсчёта — качество модели до продолжения
+            best = _hit_rate(model, valid, device)
+            log.info("продолжаем с HR@10 на валидации %.4f", best)
         for epoch in range(1, cfg.epochs + 1):
             model.train()
             perm = rng.permutation(len(padded))
