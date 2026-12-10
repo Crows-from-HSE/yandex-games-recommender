@@ -20,12 +20,13 @@ import numpy as np
 
 from .data import COLLECTIONS
 from .rerank import Context, Ranker, features
+from .sequence import NumpySequence
 
 POP_WEIGHT = 1.0
 NEG_WEIGHT = 1.0
 SEED_GAMES = 50  # стартовый профиль по жанрам = среднее этих самых популярных игр выбранных жанров
 GENRE_BOOST = 10.0  # базовая выдача с жанрами: сначала все игры выбранных жанров по популярности
-ARTIFACT_VERSION = 4
+ARTIFACT_VERSION = 5
 # «Похожа на X» показываем, только если сходство выше случайного: у случайных пар 99-й перцентиль ≈ 0,42,
 # у десятого ближайшего соседа 10-й перцентиль ≈ 0,46 (артефакты 2026-12-08).
 EXPLAIN_MIN_SIM = 0.4
@@ -53,6 +54,16 @@ QUALITY_PRIOR_VOTES = 20  # сколько «виртуальных» оцено
 # решает реранкер. 0 — выключено.
 QUALITY_FLOOR = 0.0
 FLOOR_PENALTY = 10.0  # в единицах сырого скора реранкера (σ ≈ 0,8): ниже любого нормального кандидата
+
+
+# #24: SASRec — «что играют после этого». Кандидаты отбираются по z(формула) + SEQUENCE_WEIGHT · z(SASRec):
+# на статическом протоколе вес 2 дал HR@10 0,834 против 0,804 у одной формулы (docs/dataset.md).
+SEQUENCE_WEIGHT = 2.0
+SEQUENCE_FILE = "sasrec.npz"
+
+
+def _z(x: np.ndarray) -> np.ndarray:
+    return (x - x.mean()) / (x.std() + 1e-12)
 
 
 @dataclass(frozen=True)
@@ -103,6 +114,8 @@ class Recommender:
         self.developer_penalty = DEVELOPER_PENALTY
         self.rotate_genres = ROTATE_GENRES
         self.ranker: Ranker | None = None
+        self.sequence: NumpySequence | None = None  # SASRec (#24), без torch
+        self.sequence_weight = SEQUENCE_WEIGHT
         self.ranker_diversity = RANKER_DIVERSITY
         self.ranker_developer_penalty = RANKER_DEVELOPER_PENALTY
         self.quality_weight = QUALITY_WEIGHT
@@ -168,6 +181,8 @@ class Recommender:
         (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
         if self.ranker is not None:
             self.ranker.save(out)
+        if self.sequence is not None:
+            self.sequence.save(out / SEQUENCE_FILE)
 
     @classmethod
     def load(cls, path: Path | str = "artifacts") -> Recommender:
@@ -179,6 +194,8 @@ class Recommender:
         genres = meta.pop("genres")
         rec = cls(games, np.load(path / "vectors.npy"), np.load(path / "popularity.npy"), genres, meta)
         rec.ranker = Ranker.load(path)  # ranker.txt есть — реранкер включается сам
+        if (path / SEQUENCE_FILE).exists():  # sasrec.npz есть — модель последовательности тоже
+            rec.sequence = NumpySequence.load(path / SEQUENCE_FILE)
         return rec
 
     # --- выдача ----------------------------------------------------------------------------------------------
@@ -270,6 +287,10 @@ class Recommender:
         ctx = Context(self.rows(liked), self.rows(disliked), genres, self.rows(shown))
         formula = rank_scores(self.vectors, self.pop, ctx.liked, ctx.disliked, self.genre_seed(genres))
         s = formula.copy()
+        if self.sequence is not None and ctx.liked:
+            # #24: кандидаты — по формуле вместе с SASRec «что играют после этого» по «интересно» в порядке ответов
+            ctx.seq = self.sequence.scores(ctx.liked)
+            s = _z(formula) + self.sequence_weight * _z(ctx.seq)
         seen = list({*ctx.shown, *ctx.liked, *ctx.disliked})
         if self.rotate_genres and len(genres) > 1 and not ctx.liked:
             # до первого «интересно» — по очереди из каждого выбранного жанра
@@ -308,6 +329,8 @@ class Recommender:
     def ranker_scores(self, ctx: Context, rows: np.ndarray) -> np.ndarray:
         """Скоры реранкера для любых игр, не только кандидатов (для проверки на явных оценках)."""
         formula = rank_scores(self.vectors, self.pop, ctx.liked, ctx.disliked, self.genre_seed(ctx.genres))
+        if self.sequence is not None and ctx.liked and ctx.seq is None:
+            ctx.seq = self.sequence.scores(ctx.liked)
         return self.ranker.predict(features(self, ctx, rows, formula)) + self._quality(rows)
 
     def _quality(self, rows: np.ndarray) -> np.ndarray:

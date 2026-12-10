@@ -1,4 +1,4 @@
-"""CLI: python -m recommender {build,evaluate,embed,demo}."""
+"""CLI: python -m recommender {build,evaluate,embed,sequence,demo}."""
 
 from __future__ import annotations
 
@@ -23,6 +23,13 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--text-embeddings", type=Path, default=None, help="папка модели из embed вместо TF-IDF")
     b.add_argument("--ranker", action="store_true", help="обучить реранкер на отдельных игроках (~10 мин)")
     b.add_argument("--ranker-users", type=int, default=5000)
+    b.add_argument("--sequence", type=Path, default=None, help="sasrec.npz из `recommender sequence`")
+
+    q = sub.add_parser("sequence", help="обучить SASRec для build --sequence (нужен torch: uv sync --group embed)")
+    q.add_argument("--data", type=Path, default=DEFAULT_EXPORT)
+    q.add_argument("--ranker-users", type=int, default=5000, help="тот же отбор, что в build --ranker")
+    q.add_argument("--out", type=Path, default=DEFAULT_ARTIFACTS / "sasrec.npz")
+    q.add_argument("--epochs", type=int, default=80)
 
     e = sub.add_parser("evaluate", help="офлайн-сравнение персональной и базовой выдачи")
     e.add_argument("--data", type=Path, default=DEFAULT_EXPORT)
@@ -37,6 +44,9 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--ranker-users", type=int, default=5000)
     e.add_argument("--reviews", action="store_true", help="проверка на явных оценках из ugc_reviews.csv")
     e.add_argument("--cache-dir", type=Path, default=Path("data/eval/cache"), help="кеш обучающих данных реранкера")
+    e.add_argument(
+        "--sequence", type=Path, default=None, help="SASRec в numpy (sasrec.npz), обученный на том же разбиении"
+    )
 
     m = sub.add_parser("embed", help="эмбеддинги описаний моделью предложений, с продолжением после прерывания")
     m.add_argument("--data", type=Path, default=DEFAULT_EXPORT)
@@ -56,13 +66,18 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "build":
         from .build import build
+        from .sequence import NumpySequence
 
+        sequence = NumpySequence.load(args.sequence) if args.sequence else None
         if args.ranker:
             from .build import build_with_ranker
 
-            rec = build_with_ranker(load(args.data), args.ranker_users, text_embeddings=args.text_embeddings)
+            rec = build_with_ranker(
+                load(args.data), args.ranker_users, sequence=sequence, text_embeddings=args.text_embeddings
+            )
         else:
             rec = build(load(args.data), text_embeddings=args.text_embeddings)
+            rec.sequence = sequence
         rec.save(args.out)
         logging.info("артефакты в %s: %d игр, векторы %s", args.out, len(rec.games), rec.vectors.shape)
     elif args.command == "evaluate":
@@ -78,7 +93,8 @@ def main(argv: list[str] | None = None) -> int:
         reviews = load_reviews(args.data, ds.games) if args.reviews else None
         tables = evaluate(
             ds, args.users, args.session_users, args.seed,
-            ranker=args.ranker, ranker_users=args.ranker_users, reviews=reviews, cache_dir=args.cache_dir, **extra,
+            ranker=args.ranker, ranker_users=args.ranker_users, reviews=reviews,
+            cache_dir=args.cache_dir, sequence=args.sequence, **extra,
         )  # fmt: skip
         with pd.option_context("display.width", 200):
             for name, df in tables.items():
@@ -87,6 +103,20 @@ def main(argv: list[str] | None = None) -> int:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             payload = {k: v.to_dict(orient="records") for k, v in tables.items()}
             args.out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    elif args.command == "sequence":
+        import pandas as pd
+
+        from .build import ranker_players
+        from .sequence import SeqConfig, SequenceModel, sequences
+
+        ds = load(args.data)
+        names = ranker_players(ds, args.ranker_users)
+        row = pd.Series(range(len(ds.games)), index=ds.games.app_id)
+        seqs = sequences(ds.plays[~ds.plays.nickname.isin(names)], row)
+        model = SequenceModel.train(seqs, len(ds.games), SeqConfig(epochs=args.epochs))
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        model.to_numpy().save(args.out)
+        logging.info("SASRec в %s", args.out)
     elif args.command == "embed":
         from .embed import embed_resumable, model_dir, sentence_encoder, texts
 

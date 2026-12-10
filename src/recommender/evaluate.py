@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from dataclasses import dataclass, replace
@@ -24,8 +25,9 @@ import pandas as pd
 
 from .build import build
 from .data import Dataset
-from .model import Recommender, rank_scores
+from .model import Recommender, _z, rank_scores
 from .rerank import Context, Ranker
+from .sequence import NumpySequence
 
 log = logging.getLogger(__name__)
 
@@ -195,6 +197,7 @@ def explicit_protocol(rec: Recommender, users: list[ReviewUser], method: str) ->
     """AUC: доля пар (игра на 4–5★, игра на 1–2★) из второй половины отзывов, где первая выше.
 
     method: popularity, formula или ranker. Реранкер оценивает любые игры, не только кандидатов.
+    С SASRec у rec формула оценивает так же, как отбирает кандидатов: z(формула) + вес · z(SASRec).
     """
     aucs = []
     for u in users:
@@ -209,7 +212,10 @@ def explicit_protocol(rec: Recommender, users: list[ReviewUser], method: str) ->
             if method == "ranker":
                 s = rec.ranker_scores(ctx, rows)
             else:
-                s = rank_scores(rec.vectors, rec.pop, ctx.liked, ctx.disliked)[rows]
+                f = rank_scores(rec.vectors, rec.pop, ctx.liked, ctx.disliked)
+                if rec.sequence is not None and ctx.liked:
+                    f = _z(f) + rec.sequence_weight * _z(rec.sequence.scores(ctx.liked))
+                s = f[rows]
         sp, sn = s[: len(pos), None], s[None, len(pos) :]
         aucs.append(((sp > sn) + 0.5 * (sp == sn)).mean())
     return {"AUC 4–5★ против 1–2★": float(np.mean(aucs)) if aucs else float("nan"), "авторов": len(aucs)}
@@ -226,6 +232,7 @@ def evaluate(
     reviews: pd.DataFrame | None = None,
     review_count: int = 5000,
     cache_dir: Path | None = None,
+    sequence: Path | None = None,
     **build_kwargs,
 ) -> dict[str, pd.DataFrame]:
     """variants — дополнительные персональные выдачи с другими параметрами Recommender: {"имя": {"diversity": 0}}.
@@ -242,10 +249,15 @@ def evaluate(
     log.info("модель на %d обучающих игроках за %.0f с, тестовых %d", rec.meta["players"], time.time() - t0, len(tests))
     rusers = review_users(reviews, review_count, seed) if reviews is not None else []
 
+    seq_model = NumpySequence.load(sequence) if sequence else None
+    rec.sequence = seq_model  # реранкер учится с признаками SASRec, если модель есть
     model: Ranker | None = None
     importance = pd.DataFrame()
     if ranker:
-        name = f"ranker-data-seed{seed}-users{ranker_users}-f{len(rerank.FEATURES)}.npz"
+        # ключ — сами имена признаков, а не их число: однажды выборка с другими 26 признаками подошла
+        # под имя «f26» и реранкер обучился на перепутанных колонках
+        features_key = hashlib.sha1(",".join(rerank.FEATURES).encode()).hexdigest()[:10]
+        name = f"ranker-data-seed{seed}-users{ranker_users}-{features_key}.npz"
         cache = cache_dir / name if cache_dir else None
         if cache and cache.exists():
             data = rerank.TrainingData.load(cache)
@@ -259,12 +271,17 @@ def evaluate(
         importance = pd.DataFrame(model.importance(), columns=["признак", "доля важности"])
         log.info("реранкер обучен за %.0f с", time.time() - t0)
 
-    runs = [("базовая: популярность", False, None, "popularity"), ("персональная: формула", True, None, "formula")]
+    runs = [
+        ("базовая: популярность", False, None, "popularity", None),
+        ("персональная: формула", True, None, "formula", None),
+    ]
+    if seq_model is not None:
+        runs.append(("персональная: формула + SASRec", True, None, "formula", seq_model))
     if model is not None:
-        runs.append(("персональная: реранкер", True, model, "ranker"))
+        runs.append(("персональная: реранкер", True, model, "ranker", seq_model))
     static, session, explicit = [], [], []
-    for name, personal, ranker_model, method in runs:
-        rec.ranker = ranker_model
+    for name, personal, ranker_model, method, seq in runs:
+        rec.ranker, rec.sequence = ranker_model, seq
         static.append({"выдача": name, **static_protocol(rec, tests, personal)})
         session.append({"выдача": name, **session_protocol(rec, tests[:session_users], personal)})
         if rusers:
@@ -284,6 +301,7 @@ def evaluate(
     )
     defaults = {p: getattr(rec, p) for p in params}
     defaults["ranker"] = model
+    rec.sequence = seq_model
     for name, overrides in (variants or {}).items():
         for p, v in {**defaults, **overrides}.items():
             setattr(rec, p, v)

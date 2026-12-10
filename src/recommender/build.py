@@ -97,17 +97,32 @@ def build(
     return Recommender(records, vectors, pop, onboarding, meta)
 
 
-def build_with_ranker(ds: Dataset, ranker_users: int = 5000, seed: int = 0, **build_kwargs) -> Recommender:
+def ranker_players(ds: Dataset, ranker_users: int = 5000, seed: int = 0) -> set[str]:
+    """Игроки для обучения реранкера — один и тот же отбор для векторов, SASRec и реранкера."""
+    from .evaluate import pick_users
+
+    return pick_users(ds, ranker_users, seed)
+
+
+def build_with_ranker(
+    ds: Dataset, ranker_users: int = 5000, seed: int = 0, sequence=None, **build_kwargs
+) -> Recommender:
     """Векторы — на всех игроках, кроме ranker_users; на них имитируем сессии и учим реранкер.
 
-    Игроки реранкера не должны попасть в обучение векторов: иначе их сходства по cf «подсмотрены».
+    Игроки реранкера не должны попасть в обучение векторов и SASRec: иначе их сходства «подсмотрены».
+    sequence — NumpySequence, обученный командой `recommender sequence` на тех же игроках (отдельным
+    процессом: torch и LightGBM в одном процессе на macOS зависают).
     """
     from . import rerank
-    from .evaluate import make_users, pick_users
+    from .evaluate import make_users
 
-    names = pick_users(ds, ranker_users, seed)
+    names = ranker_players(ds, ranker_users, seed)
     is_ranker = ds.plays.nickname.isin(names)
     rec = build(replace(ds, plays=ds.plays[~is_ranker]), **build_kwargs)
+    if sequence is not None:
+        if sequence.out.shape[1] != len(rec.games):
+            raise ValueError("SASRec обучен на другом каталоге: пересоберите `recommender sequence`")
+        rec.sequence = sequence
     data = rerank.simulate(rec, make_users(ds.plays[is_ranker], ds.genres), seed=seed)
     rec.ranker = rerank.train(data, seed=seed)
     rec.meta["ranker"] = {"players": len(names), "groups": len(data.group), "rows": len(data.y)}
