@@ -8,7 +8,7 @@ import pytest
 
 from recommender import Recommender
 from recommender.evaluate import evaluate, make_users
-from recommender.rerank import FEATURES, Context, features, simulate, train
+from recommender.rerank import FEATURES, Context, TrainingData, features, history_groups, simulate, train
 
 from .conftest import PUZZLE_IDS, RACE_IDS
 
@@ -45,6 +45,30 @@ def test_simulate_groups_have_positives_and_negatives(rec, dataset):
         sorted_groups += bool((np.diff(labels) <= 0).all())  # все положительные строго в начале
         start += g
     assert sorted_groups < len(data.group) / 2
+
+
+def test_history_groups_are_returning_players(rec, dataset):
+    users = make_users(dataset.plays, dataset.genres)[:10]
+    data = history_groups(rec, users, prefixes=(1, 3), negatives=10)
+    assert data.x.shape == (len(data.y), len(FEATURES)) and data.group.sum() == len(data.y)
+    x = data.x
+    assert (x[:, FEATURES.index("n_disliked")] == 0).all()  # только «интересно» из истории
+    assert set(np.unique(x[:, FEATURES.index("n_liked")])) <= {1, 3}
+    assert (x[:, FEATURES.index("step")] == x[:, FEATURES.index("n_liked")]).all()
+    both = TrainingData.concat([simulate(rec, users, cards=15, steps=5, negatives=10), data])
+    assert both.group.sum() == len(both.y) == len(both.x) and set(both.users) <= set(range(len(users)))
+    train(both, **TINY)
+
+
+def test_training_data_cached_in_two_parts(rec, dataset, tmp_path, monkeypatch):
+    from recommender import rerank
+
+    users = make_users(dataset.plays, dataset.genres)[:6]
+    first = rerank.training_data(rec, users, cache=tmp_path / "rd")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["rd-history.npz", "rd-sessions.npz"]
+    monkeypatch.setattr(rerank, "simulate", lambda *a, **k: pytest.fail("повтор должен брать кеш"))
+    again = rerank.training_data(rec, users, cache=tmp_path / "rd")
+    assert np.array_equal(first.y, again.y) and np.array_equal(first.group, again.group)
 
 
 def test_ranker_in_recommender_and_artifacts(rec, ranker, tmp_path):
