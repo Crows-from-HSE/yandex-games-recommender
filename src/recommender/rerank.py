@@ -4,8 +4,9 @@
 игроков (cf) и по описанию, жанрам и тегам (content), насколько он популярен и нов, на каком шаге сессии мы
 находимся и не повторяет ли он только что показанное. Метка — сыграл ли игрок в эту игру.
 
-Обучающие данные — имитация сессий (как в evaluate.session_protocol) на игроках, которых нет ни в обучении
-векторов, ни в тесте: иначе сходства по cf для них были бы «подсмотренными».
+Обучающие данные — имитация сессий (как в evaluate.session_protocol) и группы «вернувшийся игрок» по первым
+играм истории (#26) на игроках, которых нет ни в обучении векторов, ни в тесте: иначе сходства по cf для них
+были бы «подсмотренными».
 """
 
 from __future__ import annotations
@@ -169,6 +170,16 @@ class TrainingData:
         x[:, [FEATURES.index(n) for n in names]] = np.nan
         return TrainingData(x, self.y, self.group, self.users)
 
+    @classmethod
+    def concat(cls, parts: list[TrainingData]) -> TrainingData:
+        """Склейка выборок одних и тех же игроков (номера игроков общие, валидация делится по ним)."""
+        return cls(
+            np.vstack([p.x for p in parts]),
+            np.concatenate([p.y for p in parts]),
+            np.concatenate([p.group for p in parts]),
+            np.concatenate([p.users for p in parts]),
+        )
+
     def save(self, path: Path) -> None:
         np.savez_compressed(path, x=self.x, y=self.y, group=self.group, users=self.users)
 
@@ -193,12 +204,8 @@ def simulate(
             if step in record:
                 cand, formula, ctx, _ = rec.candidates(liked, disliked, u.genres, shown)
                 label = np.isin(cand, list(history))
-                if label.any() and not label.all():
-                    neg = np.flatnonzero(~label)
-                    keep = np.concatenate([np.flatnonzero(label), rng.choice(neg, min(negatives, len(neg)), False)])
-                    # перемешать: при равных скорах NDCG сохраняет исходный порядок, и «сначала все
-                    # положительные» завышает метрику необученной модели — ранняя остановка ломается
-                    keep = rng.permutation(keep)
+                keep = _group(rng, label, negatives)
+                if keep is not None:
                     xs.append(features(rec, ctx, cand[keep], formula))
                     ys.append(label[keep].astype(np.float32))
                     groups.append(len(keep))
@@ -212,6 +219,78 @@ def simulate(
         if (n + 1) % 500 == 0:
             log.info("имитация: %d/%d игроков, %d групп, %.0f с", n + 1, len(users), len(groups), time.time() - t0)
     return TrainingData(np.vstack(xs), np.concatenate(ys), np.array(groups), np.array(owners))
+
+
+def _group(rng: np.random.Generator, label: np.ndarray, negatives: int) -> np.ndarray | None:
+    """Все положительные и negatives случайных отрицательных, вперемешку; None — если учить нечему."""
+    if not label.any() or label.all():
+        return None
+    neg = np.flatnonzero(~label)
+    keep = np.concatenate([np.flatnonzero(label), rng.choice(neg, min(negatives, len(neg)), False)])
+    # перемешать: при равных скорах NDCG сохраняет исходный порядок, и «сначала все положительные»
+    # завышает метрику необученной модели — ранняя остановка ломается
+    return rng.permutation(keep)
+
+
+HISTORY_PREFIXES = (1, 3, 5, 10, 15)
+
+
+def history_groups(
+    rec: Recommender,
+    users: list[TestUser],
+    prefixes: tuple[int, ...] = HISTORY_PREFIXES,
+    negatives: int = 40,
+    seed: int = 0,
+) -> TrainingData:
+    """Группы «вернувшийся игрок» (#26): первые k игр истории — «интересно», без онбординга и «неинтересно».
+
+    Метка — сыграл ли игрок в кандидата потом. В имитации сессии такого состояния почти нет: там
+    «интересно» из 60 карточек в среднем 7, остальное — «неинтересно». Номер игрока — как в simulate
+    для того же списка users, чтобы при склейке валидация делилась по одним и тем же игрокам.
+    """
+    rng = np.random.default_rng(seed)
+    xs, ys, groups, owners = [], [], [], []
+    t0 = time.time()
+    for n, u in enumerate(users):
+        for k in prefixes:
+            if len(u.history) <= k:
+                break
+            seeds = u.history[:k]
+            cand, formula, ctx, _ = rec.candidates(seeds, [], [], seeds)
+            label = np.isin(cand, rec.rows(u.history[k:]))
+            keep = _group(rng, label, negatives)
+            if keep is None:
+                continue
+            xs.append(features(rec, ctx, cand[keep], formula))
+            ys.append(label[keep].astype(np.float32))
+            groups.append(len(keep))
+            owners.append(n)
+        if (n + 1) % 1000 == 0:
+            log.info("история: %d/%d игроков, %d групп, %.0f с", n + 1, len(users), len(groups), time.time() - t0)
+    return TrainingData(np.vstack(xs), np.concatenate(ys), np.array(groups), np.array(owners))
+
+
+def training_data(rec: Recommender, users: list[TestUser], seed: int = 0, cache: Path | None = None) -> TrainingData:
+    """Обучающие данные реранкера по умолчанию: имитация сессий и группы «вернувшийся игрок» (#26).
+
+    cache — путь-префикс без расширения: части кешируются в «<cache>-sessions.npz» и «<cache>-history.npz»
+    (имитация сессий на 5 000 игроков занимает ~15 мин).
+    """
+    parts = []
+    for name, make in (
+        ("sessions", lambda: simulate(rec, users, seed=seed)),
+        ("history", lambda: history_groups(rec, users, seed=seed)),
+    ):
+        path = cache.with_name(f"{cache.name}-{name}.npz") if cache else None
+        if path and path.exists():
+            log.info("обучающие данные реранкера из %s", path)
+            parts.append(TrainingData.load(path))
+            continue
+        parts.append(make())
+        if path:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            parts[-1].save(path)
+    return TrainingData.concat(parts)
 
 
 def train(data: TrainingData, valid_share: float = 0.2, seed: int = 0, **params) -> Ranker:

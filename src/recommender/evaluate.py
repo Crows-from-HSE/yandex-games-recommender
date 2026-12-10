@@ -238,7 +238,7 @@ def evaluate(
     """variants — дополнительные персональные выдачи с другими параметрами Recommender: {"имя": {"diversity": 0}}.
     ranker — обучить реранкер на отдельных ranker_users игроках и сравнить с формулой.
     reviews — отзывы из data.load_reviews для протокола explicit.
-    cache_dir — где хранить обучающие данные реранкера: имитация занимает ~10 мин, повтор берёт готовое.
+    cache_dir — где хранить обучающие данные реранкера: имитация занимает ~15 мин, повтор берёт готовое.
     build_kwargs уходят в build: text_embeddings, parts, meta_weight.
     """
     from . import rerank
@@ -257,17 +257,8 @@ def evaluate(
         # ключ — сами имена признаков, а не их число: однажды выборка с другими 26 признаками подошла
         # под имя «f26» и реранкер обучился на перепутанных колонках
         features_key = hashlib.sha1(",".join(rerank.FEATURES).encode()).hexdigest()[:10]
-        name = f"ranker-data-seed{seed}-users{ranker_users}-{features_key}.npz"
-        cache = cache_dir / name if cache_dir else None
-        if cache and cache.exists():
-            data = rerank.TrainingData.load(cache)
-            log.info("обучающие данные реранкера из %s", cache)
-        else:
-            data = rerank.simulate(rec, ranker_tests, seed=seed)
-            if cache:
-                cache.parent.mkdir(parents=True, exist_ok=True)
-                data.save(cache)
-        model = rerank.train(data, seed=seed)
+        cache = cache_dir / f"ranker-seed{seed}-users{ranker_users}-{features_key}" if cache_dir else None
+        model = rerank.train(rerank.training_data(rec, ranker_tests, seed, cache), seed=seed)
         importance = pd.DataFrame(model.importance(), columns=["признак", "доля важности"])
         log.info("реранкер обучен за %.0f с", time.time() - t0)
 

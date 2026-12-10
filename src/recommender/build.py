@@ -107,7 +107,8 @@ def ranker_players(ds: Dataset, ranker_users: int = 5000, seed: int = 0) -> set[
 def build_with_ranker(
     ds: Dataset, ranker_users: int = 5000, seed: int = 0, sequence=None, **build_kwargs
 ) -> Recommender:
-    """Векторы — на всех игроках, кроме ranker_users; на них имитируем сессии и учим реранкер.
+    """Векторы — на всех игроках, кроме ranker_users; на них имитируем сессии, берём группы по истории
+    и учим реранкер.
 
     Игроки реранкера не должны попасть в обучение векторов и SASRec: иначе их сходства «подсмотрены».
     sequence — NumpySequence, обученный командой `recommender sequence` на тех же игроках (отдельным
@@ -123,7 +124,7 @@ def build_with_ranker(
         if sequence.out.shape[1] != len(rec.games):
             raise ValueError("SASRec обучен на другом каталоге: пересоберите `recommender sequence`")
         rec.sequence = sequence
-    data = rerank.simulate(rec, make_users(ds.plays[is_ranker], ds.genres), seed=seed)
+    data = rerank.training_data(rec, make_users(ds.plays[is_ranker], ds.genres), seed=seed)
     rec.ranker = rerank.train(data, seed=seed)
     rec.meta["ranker"] = {"players": len(names), "groups": len(data.group), "rows": len(data.y)}
     return rec
