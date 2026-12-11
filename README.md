@@ -19,6 +19,8 @@
 ## Модуль рекомендаций
 Пакет [`src/recommender`](src/recommender): офлайн собирает векторы игр, онлайн по ответам игрока выбирает следующую карточку. Как и почему он устроен — [docs/dataset.md](docs/dataset.md). Итоговая модель простым языком, с графиками — [docs/model.pdf](docs/model.pdf) (сборка: `uv run --with matplotlib --with reportlab python analysis/model_report.py`).
 
+Контракт API демо-стенда (сессии, карточки, результаты игр, профиль и объяснения для боковой панели) — [docs/openapi.yaml](docs/openapi.yaml); посмотреть — в [editor.swagger.io](https://editor.swagger.io) или `npx @redocly/cli preview-docs docs/openapi.yaml`, мок-сервер для фронтенда — `npx @stoplight/prism-cli mock docs/openapi.yaml`.
+
 ```bash
 uv sync
 uv run python -m recommender build --ranker   # CSV скрапера из data/export/ → artifacts/ (~10 мин)

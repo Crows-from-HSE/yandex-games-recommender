@@ -1,0 +1,725 @@
+openapi: 3.1.0
+info:
+  title: «Во что сыграть дальше?» — API демо-стенда
+  version: 0.1.0
+  description: |
+    API демо-стенда (задачи #36–#45). Экран стенда: слева — окно игры, справа — боковая панель
+    с профилем игрока (как он лежит в векторах модели) и объяснением, почему показана
+    текущая карточка.
+
+    **Сессия хранится на сервере.** Клиент создаёт сессию, получает карточки по одной и
+    отправляет ответы; всё это пишется в БД. Отдельно пишется **результат игры** —
+    понравилась ли игра после того, как в неё поиграли. Логина нет: сессия — случайный
+    UUID, который клиент держит в `localStorage`. Личных данных не собираем
+    (ни IP, ни user-agent, ни имени).
+
+    **Ответ и результат — разные вещи:**
+    - *ответ на карточку* (`/answers`) — «интересно / неинтересно» до игры, по карточке;
+    - *результат игры* (`/results`) — «понравилось / не понравилось» после игры.
+    Оба сигнала идут в модель: результат игры сильнее и перекрывает ответ на ту же игру.
+
+    **Окно игры.** Страницы `yandex.ru/games/app/...` отдают `X-Frame-Options: SAMEORIGIN`
+    (проверено 2026-12-11), поэтому `play_url` нельзя встроить в iframe на нашем домене —
+    браузер заблокирует. Для стенда: открывать `play_url` в соседнем окне
+    (`window.open`) или в новой вкладке; встраивание — отдельная проверка.
+
+    **Таблицы в БД** (SQLite в томе на стенде):
+    - `sessions` — id, режим (`personal` / `base`), выбран ли режим вручную, жанры, время;
+    - `impressions` — показанная карточка: сессия, номер, `app_id`, снимок объяснения;
+    - `answers` — ответ на карточку: `interesting` / `not_interesting`, время;
+    - `results` — результат игры: понравилась ли, сколько секунд играл, время.
+
+    Числа в примерах — из настоящей сессии итоговой модели (`docs/model.pdf`, раздел 1).
+servers:
+  - url: http://localhost:8000
+    description: локальный запуск
+  - url: https://{demo_host}
+    description: демо-стенд (адрес — переменная DEMO_URL в GitHub)
+    variables:
+      demo_host:
+        default: demo.example.org
+tags:
+  - name: Служебное
+  - name: Каталог
+    description: жанры для онбординга, игры, карта игр для панели
+  - name: Сессия
+    description: сессия игрока, карточки и ответы
+  - name: Профиль и объяснения
+    description: боковая панель — профиль в векторах и «почему показали»
+  - name: Результаты
+    description: результаты игр в БД и сводка для живого теста (#37)
+
+paths:
+  /health:
+    get:
+      tags: [Служебное]
+      summary: Жив ли сервис и какая модель загружена
+      operationId: health
+      responses:
+        "200":
+          description: сервис работает
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /api/genres:
+    get:
+      tags: [Каталог]
+      summary: Жанры для онбординга
+      description: По убыванию числа игр. Служебные подборки («Новинки» и т. п.) не входят.
+      operationId: listGenres
+      responses:
+        "200":
+          description: список жанров
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Genre" }
+
+  /api/games/{app_id}:
+    get:
+      tags: [Каталог]
+      summary: Карточка игры
+      operationId: getGame
+      parameters:
+        - $ref: "#/components/parameters/AppId"
+      responses:
+        "200":
+          description: карточка
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Card" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/map:
+    get:
+      tags: [Каталог]
+      summary: Карта игр — фон для профиля в панели
+      description: |
+        Двумерная проекция векторов всех игр (считается при сборке модели, PCA до 2 чисел).
+        Похожие игры лежат рядом. На этот фон панель кладёт точку профиля и понравившиеся
+        игры из `GET /api/sessions/{id}/profile`. Карта одна на версию модели — можно кешировать.
+      operationId: getMap
+      parameters:
+        - name: sample
+          in: query
+          description: сколько случайных игр вернуть (по умолчанию все 19 548)
+          schema: { type: integer, minimum: 100, maximum: 20000 }
+      responses:
+        "200":
+          description: точки игр
+          headers:
+            ETag:
+              description: версия модели; карта меняется только с ней
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GameMap" }
+
+  /api/sessions:
+    post:
+      tags: [Сессия]
+      summary: Начать сессию
+      description: |
+        Жанры можно не выбирать — тогда первые карточки популярные.
+        Если `mode` не передан, сервер сам случайно выбирает `personal` или `base` (50/50) —
+        это живой тест (#37). Если передан — сессия помечается `manual_mode` и в сравнение не идёт
+        (переключатель «Наша модель / Популярное» на демо).
+      operationId: createSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionCreate" }
+            example: { genres: [race, puzzles] }
+      responses:
+        "201":
+          description: сессия создана
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/sessions/{session_id}:
+    get:
+      tags: [Сессия]
+      summary: Состояние сессии
+      description: Всё показанное по порядку с ответами и результатами, понравившиеся игры. Для восстановления после перезагрузки страницы.
+      operationId: getSession
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: состояние
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionState" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/sessions/{session_id}/next:
+    post:
+      tags: [Сессия]
+      summary: Следующая карточка
+      description: |
+        Выбирает следующую игру, записывает показ в БД и возвращает карточку вместе
+        с объяснением выбора и обновлённым профилем — всё, что нужно экрану за один запрос.
+        POST, потому что показ меняет сессию: повторный вызов без ответа вернёт **ту же**
+        карточку (её ещё не ответили), а не новую.
+      operationId: nextCard
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: карточка или `exhausted`, если игры кончились
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NextCard" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/sessions/{session_id}/answers:
+    post:
+      tags: [Сессия]
+      summary: Ответ на карточку — «интересно / неинтересно»
+      description: |
+        Ответить можно только на показанную карточку. Повторный ответ на ту же карточку
+        заменяет прежний. С `next: true` (по умолчанию) в ответе сразу приходит следующая
+        карточка — экономит запрос.
+      operationId: answerCard
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnswerCreate" }
+            example: { app_id: 295738, answer: interesting }
+      responses:
+        "200":
+          description: ответ записан
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnswerResult" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/NotShown" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/sessions/{session_id}/results:
+    post:
+      tags: [Результаты]
+      summary: Результат игры — понравилась или нет
+      description: |
+        Пишется в БД после того, как игрок поиграл (нажал «Играть» и вернулся).
+        `liked: true` — игра идёт в «интересно», `false` — в «неинтересно»; это перекрывает
+        ответ на карточку той же игры. Можно отправить для любой показанной игры, повторно —
+        заменяет прежний результат.
+      operationId: createResult
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlayResultCreate" }
+            example: { app_id: 295738, liked: true, played_seconds: 240 }
+      responses:
+        "201":
+          description: результат записан, профиль обновлён
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result, profile]
+                properties:
+                  result: { $ref: "#/components/schemas/PlayResult" }
+                  profile: { $ref: "#/components/schemas/Profile" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/NotShown" }
+        "422": { $ref: "#/components/responses/Invalid" }
+    get:
+      tags: [Результаты]
+      summary: Результаты игр в сессии
+      operationId: listResults
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: результаты по времени
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PlayResult" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/sessions/{session_id}/profile:
+    get:
+      tags: [Профиль и объяснения]
+      summary: Профиль игрока в векторах
+      description: |
+        Профиль — точка вкуса игрока в тех же координатах, что и игры:
+        `старт по жанрам + среднее «интересно» − среднее «неинтересно»`.
+        Для панели он показан понятными срезами: близость к каждому жанру, слова описаний,
+        ближайшие игры и точка на карте игр. Сырой вектор (384 числа) — по `include=vector`.
+      operationId: getProfile
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - name: include
+          in: query
+          description: дополнительные поля
+          style: form
+          explode: false
+          schema:
+            type: array
+            items: { type: string, enum: [vector] }
+      responses:
+        "200":
+          description: профиль
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Profile" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/sessions/{session_id}/explanations/latest:
+    get:
+      tags: [Профиль и объяснения]
+      summary: Почему показана последняя карточка
+      operationId: getLatestExplanation
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: объяснение
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Explanation" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/sessions/{session_id}/explanations/{app_id}:
+    get:
+      tags: [Профиль и объяснения]
+      summary: Почему была показана эта карточка
+      description: Объяснение сохраняется в момент показа (`impressions`), поэтому оно про то состояние профиля, а не про текущее.
+      operationId: getExplanation
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - $ref: "#/components/parameters/AppId"
+      responses:
+        "200":
+          description: объяснение
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Explanation" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/stats:
+    get:
+      tags: [Результаты]
+      summary: Сводка живого теста — модель против популярного
+      description: Только сессии со случайным режимом (без `manual_mode`). Для слайда на защите (#37).
+      operationId: getStats
+      responses:
+        "200":
+          description: сводка по режимам
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Stats" }
+
+components:
+  parameters:
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AppId:
+      name: app_id
+      in: path
+      required: true
+      description: id игры в Яндекс Играх
+      schema: { type: integer, example: 295738 }
+
+  responses:
+    NotFound:
+      description: нет такой сессии или игры
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotShown:
+      description: игра не показывалась в этой сессии
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: not_shown, message: "Игра 123 не показывалась в этой сессии" }
+    Invalid:
+      description: неверный запрос
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, example: "not_found" }
+        message: { type: string }
+
+    Health:
+      type: object
+      required: [status, model]
+      properties:
+        status: { type: string, enum: [ok] }
+        model:
+          type: object
+          required: [artifacts_version, built_at, games, ranker, sequence]
+          properties:
+            artifacts_version: { type: integer, example: 5 }
+            built_at: { type: string, format: date, example: "2026-12-11" }
+            games: { type: integer, example: 19548 }
+            ranker: { type: boolean, description: "загружен ли реранкер" }
+            sequence: { type: boolean, description: "загружен ли SASRec" }
+        db: { type: string, enum: [ok, error] }
+
+    Genre:
+      type: object
+      required: [name, title, games]
+      properties:
+        name: { type: string, example: "race" }
+        title: { type: string, example: "Гоночные игры" }
+        games: { type: integer, example: 625 }
+
+    Card:
+      type: object
+      required: [app_id, title, description, genres, image, play_url]
+      properties:
+        app_id: { type: integer, example: 295738 }
+        title: { type: string, example: "ГТАРП: Дрифт на BMW M5 F90" }
+        description: { type: string }
+        genres:
+          type: array
+          items: { type: string }
+          example: [Для мальчиков, Симуляторы]
+        image: { type: [string, "null"], format: uri, description: "обложка с avatars.mds.yandex.net" }
+        play_url:
+          type: string
+          format: uri
+          description: страница игры; в iframe на нашем домене не открывается (X-Frame-Options), только окном или вкладкой
+          example: https://yandex.ru/games/app/295738
+        developer_id: { type: [integer, "null"] }
+        rating: { type: [number, "null"], description: "средняя оценка; null — Яндекс скрывает её до 10 оценок" }
+        rating_count: { type: integer }
+
+    GameMap:
+      type: object
+      required: [version, points]
+      properties:
+        version: { type: string, description: "версия модели (built_at)" }
+        points:
+          type: array
+          items:
+            type: object
+            required: [app_id, x, y]
+            properties:
+              app_id: { type: integer }
+              x: { type: number }
+              y: { type: number }
+              genre: { type: string, description: "главный жанр — для цвета точки" }
+
+    SessionCreate:
+      type: object
+      properties:
+        genres:
+          type: array
+          maxItems: 10
+          items: { type: string }
+          description: name жанров из `/api/genres`; пусто — онбординг пропущен
+        mode:
+          type: string
+          enum: [personal, base]
+          description: не передавать для живого теста — сервер выберет сам
+
+    Session:
+      type: object
+      required: [session_id, mode, manual_mode, genres, created_at]
+      properties:
+        session_id: { type: string, format: uuid }
+        mode:
+          type: string
+          enum: [personal, base]
+          description: "`personal` — наша модель, `base` — популярное"
+        manual_mode: { type: boolean, description: "режим выбран вручную — в сравнение не идёт" }
+        genres:
+          type: array
+          items: { type: string }
+        created_at: { type: string, format: date-time }
+
+    SessionState:
+      type: object
+      required: [session, shown, liked]
+      properties:
+        session: { $ref: "#/components/schemas/Session" }
+        shown:
+          type: array
+          description: показанные карточки по порядку
+          items:
+            type: object
+            required: [position, card]
+            properties:
+              position: { type: integer, description: "номер карточки, с 1" }
+              card: { $ref: "#/components/schemas/Card" }
+              answer: { type: [string, "null"], enum: [interesting, not_interesting, null] }
+              result: { type: [boolean, "null"], description: "понравилась ли после игры; null — не играл" }
+        liked:
+          type: array
+          description: "список «понравившиеся» для экрана — «интересно» и игры с `liked: true`"
+          items: { $ref: "#/components/schemas/Card" }
+
+    NextCard:
+      type: object
+      required: [exhausted]
+      properties:
+        exhausted: { type: boolean, description: "игры для этой сессии кончились" }
+        position: { type: integer, example: 9 }
+        card: { $ref: "#/components/schemas/Card" }
+        explanation: { $ref: "#/components/schemas/Explanation" }
+        profile: { $ref: "#/components/schemas/Profile" }
+
+    AnswerCreate:
+      type: object
+      required: [app_id, answer]
+      properties:
+        app_id: { type: integer }
+        answer: { type: string, enum: [interesting, not_interesting] }
+        next: { type: boolean, default: true, description: "вернуть следующую карточку в этом же ответе" }
+
+    AnswerResult:
+      type: object
+      required: [profile]
+      properties:
+        profile: { $ref: "#/components/schemas/Profile" }
+        next: { $ref: "#/components/schemas/NextCard" }
+
+    PlayResultCreate:
+      type: object
+      required: [app_id, liked]
+      properties:
+        app_id: { type: integer }
+        liked: { type: boolean, description: "понравилась ли игра" }
+        played_seconds: { type: integer, minimum: 0, maximum: 86400, description: "сколько играл, если клиент знает" }
+        note: { type: string, maxLength: 500, description: "комментарий игрока, необязательно" }
+
+    PlayResult:
+      type: object
+      required: [id, session_id, app_id, liked, mode, position, created_at]
+      properties:
+        id: { type: integer }
+        session_id: { type: string, format: uuid }
+        app_id: { type: integer }
+        liked: { type: boolean }
+        played_seconds: { type: [integer, "null"] }
+        note: { type: [string, "null"] }
+        mode: { type: string, enum: [personal, base] }
+        position: { type: integer, description: "номер карточки, на которой игра была показана" }
+        created_at: { type: string, format: date-time }
+
+    Profile:
+      type: object
+      description: Профиль игрока — как он лежит в векторах модели, в понятных срезах.
+      required: [stage, liked_count, disliked_count, shown_count, genres, closest_games, map]
+      properties:
+        stage:
+          type: string
+          enum: [popular, genres, personal]
+          description: |
+            на чём сейчас держится выдача:
+            `popular` — ни жанров, ни ответов, показываем популярное;
+            `genres` — только выбранные жанры (старт = 50 самых популярных игр этих жанров);
+            `personal` — есть хотя бы одно «интересно», профиль строится по ответам
+        liked_count: { type: integer, example: 6 }
+        disliked_count: { type: integer, example: 4 }
+        shown_count: { type: integer, example: 10 }
+        genres:
+          type: array
+          description: близость профиля к каждому жанру — косинус с центром жанра, от −1 до 1; по убыванию
+          items:
+            type: object
+            required: [name, title, affinity]
+            properties:
+              name: { type: string, example: "race" }
+              title: { type: string, example: "Гоночные игры" }
+              affinity: { type: number, minimum: -1, maximum: 1, example: 0.62 }
+              liked: { type: integer, description: "сколько «интересно» в этом жанре" }
+              disliked: { type: integer }
+        keywords:
+          type: [array, "null"]
+          description: |
+            слова описаний, к которым тянется контентная половина профиля (обратная проекция LSA на словарь TF-IDF);
+            null, если словаря нет в артефактах
+          items:
+            type: object
+            required: [word, weight]
+            properties:
+              word: { type: string, example: "дрифт" }
+              weight: { type: number, example: 0.31 }
+        closest_games:
+          type: array
+          description: игры, ближе всего лежащие к профилю, — «что модель считает твоим», уже показанные исключены
+          maxItems: 10
+          items: { $ref: "#/components/schemas/SimilarGame" }
+        map:
+          type: object
+          description: положение на карте игр (`/api/map`, те же координаты)
+          required: [profile, liked, disliked]
+          properties:
+            profile:
+              type: [object, "null"]
+              description: точка профиля; null на стадии `popular`
+              properties:
+                x: { type: number }
+                y: { type: number }
+            liked:
+              type: array
+              items: { $ref: "#/components/schemas/MapPoint" }
+            disliked:
+              type: array
+              items: { $ref: "#/components/schemas/MapPoint" }
+        vector:
+          type: object
+          description: сырой вектор профиля, только по `include=vector`
+          required: [content, cf]
+          properties:
+            content:
+              type: array
+              description: половина по описанию, жанрам и тегам (TF-IDF + LSA)
+              minItems: 256
+              maxItems: 256
+              items: { type: number }
+            cf:
+              type: array
+              description: половина по историям игроков (PureSVD)
+              minItems: 128
+              maxItems: 128
+              items: { type: number }
+            norm: { type: number }
+
+    MapPoint:
+      type: object
+      required: [app_id, title, x, y]
+      properties:
+        app_id: { type: integer }
+        title: { type: string }
+        x: { type: number }
+        y: { type: number }
+
+    SimilarGame:
+      type: object
+      required: [app_id, title, similarity]
+      properties:
+        app_id: { type: integer, example: 272081 }
+        title: { type: string, example: "М5 Асфальт 8: Дикие шашки" }
+        similarity: { type: number, minimum: -1, maximum: 1, example: "0.71, description: косинус векторов" }
+        via:
+          type: string
+          enum: [hybrid, content, cf]
+          description: "по чему похожа: `content` — описание, жанры, теги; `cf` — одни и те же игроки; `hybrid` — оба"
+
+    Explanation:
+      type: object
+      description: Почему показана карточка — снимок в момент показа.
+      required: [app_id, title, position, basis, summary, similar_to, scores, reasons]
+      properties:
+        app_id: { type: integer, example: 295738 }
+        title: { type: string, example: "ГТАРП: Дрифт на BMW M5 F90" }
+        position: { type: integer, example: 9 }
+        basis:
+          type: string
+          enum: [history, preferences, genres, popular, quality]
+          description: |
+            главная причина — группа с наибольшим вкладом:
+            `history` — история: SASRec, «после понравившихся игр игроки часто идут в эту»;
+            `preferences` — предпочтения: похожа на понравившиеся (профиль);
+            `genres` — до первого «интересно», очередь из выбранных жанров;
+            `popular` — нет ни жанров, ни ответов;
+            `quality` — подняла поправка на качество (хорошие оценки)
+        summary:
+          type: string
+          description: одна фраза для панели
+          example: "Похожа на понравившуюся «М5 Асфальт 8: Дикие шашки»"
+        similar_to:
+          type: array
+          description: понравившиеся игры, на которые карточка похожа больше всего (сходство от 0,4)
+          maxItems: 3
+          items: { $ref: "#/components/schemas/SimilarGame" }
+        sequence:
+          type: [object, "null"]
+          description: что сказал SASRec; null без «интересно» или без SASRec
+          properties:
+            input:
+              type: array
+              description: последние «интересно» по порядку — вход SASRec
+              items:
+                type: object
+                properties:
+                  app_id: { type: integer }
+                  title: { type: string }
+            rank: { type: integer, description: "место игры у SASRec среди всего каталога, с 1", example: 14 }
+        scores:
+          type: object
+          description: оценки на каждом шаге модели
+          required: [candidate_rank, candidates, final]
+          properties:
+            formula: { type: number, description: "сходство с профилем + популярность" }
+            formula_rank: { type: integer, description: "место по формуле в каталоге, с 1" }
+            sequence: { type: [number, "null"], description: "оценка SASRec" }
+            candidate_rank: { type: integer, description: "место при отборе z(формула) + 2·z(SASRec), с 1" }
+            candidates: { type: integer, example: 300 }
+            ranker: { type: [number, "null"], description: "оценка реранкера; null в режиме base" }
+            quality_bonus: { type: number, description: "поправка на качество: 0,5 · z(байесовское среднее)" }
+            diversity_penalty: { type: number, description: "штраф за похожесть на недавние и того же разработчика" }
+            final: { type: number }
+        reasons:
+          type: array
+          description: |
+            главные вклады признаков в оценку реранкера (LightGBM, pred_contrib), по убыванию модуля;
+            положительный — поднял карточку, отрицательный — опустил
+          maxItems: 6
+          items:
+            type: object
+            required: [feature, title, group, contribution]
+            properties:
+              feature: { type: string, example: "cf_like_max" }
+              title: { type: string, example: "макс. похожесть на «интересно» (истории игроков)" }
+              group:
+                type: string
+                enum: [formula, sequence, liked, disliked, genres, game, session]
+              contribution: { type: number, example: 0.42 }
+        alternatives:
+          type: array
+          description: что ещё рассматривали — следующие кандидаты после выбранного
+          maxItems: 3
+          items:
+            type: object
+            properties:
+              app_id: { type: integer }
+              title: { type: string }
+              final: { type: number }
+
+    Stats:
+      type: object
+      required: [modes, updated_at]
+      properties:
+        modes:
+          type: array
+          items:
+            type: object
+            required: [mode, sessions, cards, interesting_share, results, liked_share]
+            properties:
+              mode: { type: string, enum: [personal, base] }
+              sessions: { type: integer }
+              cards: { type: integer, description: "показано карточек" }
+              interesting_share: { type: number, description: "доля «интересно» среди ответов" }
+              results: { type: integer, description: "сыграно игр с результатом" }
+              liked_share: { type: number, description: "доля «понравилось» среди результатов" }
+              median_played_seconds: { type: [number, "null"] }
+        updated_at: { type: string, format: date-time }
