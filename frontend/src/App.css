@@ -1,0 +1,165 @@
+.app {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 240px;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'header header header'
+    'games window ratings';
+  gap: 16px;
+  height: 100vh;
+  padding: 16px;
+}
+
+.app__header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app__header h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.app__badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.app h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.app ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app__games {
+  grid-area: games;
+  overflow-y: auto;
+}
+
+.app__games li + li {
+  margin-top: 10px;
+}
+
+.game-card {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 12px;
+  text-align: left;
+}
+
+.game-card img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #222;
+}
+
+.game-card__title {
+  font-weight: 600;
+}
+
+.game-card__genres {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.game-card--active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.app__window {
+  grid-area: window;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.app__window .game-window {
+  flex: 1;
+}
+
+.app__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.app__ratings {
+  grid-area: ratings;
+  overflow-y: auto;
+}
+
+.app__empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.rating {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 2px 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.rating + .rating {
+  margin-top: 8px;
+}
+
+.rating__mark {
+  grid-row: span 2;
+  color: var(--muted);
+}
+
+.rating--liked .rating__mark {
+  color: var(--accent);
+}
+
+.rating__time {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 960px) {
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto 70vh auto;
+    grid-template-areas: 'header' 'games' 'window' 'ratings';
+    height: auto;
+  }
+
+  .app__games ul {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+  }
+
+  .app__games li {
+    flex: 0 0 180px;
+  }
+
+  .app__games li + li {
+    margin-top: 0;
+  }
+}

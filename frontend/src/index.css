@@ -1,0 +1,38 @@
+:root {
+  --bg: #16161b;
+  --panel: #202027;
+  --line: #2f2f39;
+  --text: #f2f2f5;
+  --muted: #9a9aa8;
+  --accent: #7b5cff;
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--muted);
+}
+
+a {
+  color: #a995ff;
+}
