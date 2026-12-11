@@ -17,7 +17,7 @@
 - **Сравнение с базовой выдачей:** показываем, чем персональная выдача лучше простой.
 
 ## Модуль рекомендаций
-Пакет [`src/recommender`](src/recommender): офлайн собирает векторы игр, онлайн по ответам игрока выбирает следующую карточку. Как и почему он устроен — [docs/dataset.md](docs/dataset.md).
+Пакет [`src/recommender`](src/recommender): офлайн собирает векторы игр, онлайн по ответам игрока выбирает следующую карточку. Как и почему он устроен — [docs/dataset.md](docs/dataset.md). Итоговая модель простым языком, с графиками — [docs/model.pdf](docs/model.pdf) (сборка: `uv run --with matplotlib --with reportlab python analysis/model_report.py`).
 
 ```bash
 uv sync
