@@ -60,7 +60,18 @@ cards[0].to_dict()  # app_id, title, description, genres, image, play_url, score
 
 Порядок `shown` важен: выдача разнообразится по последним показанным карточкам (клоны и тот же разработчик подряд), а до первого «интересно» чередует выбранные жанры.
 
-Готовы скрапер ([scraper/](scraper/README.md)) и модуль рекомендаций; бэкенд, фронтенд и стенд — в работе. Как мы работаем — [CONTRIBUTING.md](CONTRIBUTING.md).
+Готовы скрапер ([scraper/](scraper/README.md)), модуль рекомендаций и макет окна игры; бэкенд, фронтенд и стенд — в работе. Как мы работаем — [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Окно игры
+Яндекс Игры не встраиваются в чужой сайт через iframe, поэтому игра открывается в Chromium на нашем сервере, а картинка и ввод идут через WebSocket в `<canvas>` на странице стенда. Это обычная страница Яндекс Игр с рекламой, без входа в аккаунт и без кук игрока. Оценка «понравилась?» — наша логика поверх окна. Как устроено, правила, протокол — [docs/game-window.md](docs/game-window.md).
+
+```bash
+uv run --group browser playwright install chromium          # один раз
+uv run --group browser uvicorn game_browser.server:app --port 8090
+cd frontend && bun install && bun run dev                   # http://localhost:5173
+```
+
+С VPN в режиме TUN добавьте `BROWSER_DIRECT_INTERFACE=en0`: тогда Chromium окна ходит к Яндексу мимо VPN.
 
 ## Синтетические данные платформы
 Что даст адаптивной выдаче датасет, который Яндекс Игры могут собрать сами (показы, исход игры, телеметрия, причины отказа, случайный трафик): синтетический мир, откалиброванный по реальным данным, — [docs/synthetic.md](docs/synthetic.md). Пакет `recommender.synth`, запуск — `uv run python -m recommender.synth.experiment`.
