@@ -1,0 +1,137 @@
+import type { Card, Explanation } from '../api/types'
+import { MiniCover } from '../ui/Cover'
+import { BASIS, GROUP, formatNumber, formatSigned } from '../ui/labels'
+import './panel.css'
+
+type Props = {
+  explanation: Explanation
+  cardFor: (appId: number) => Promise<Card | null>
+  compact?: boolean
+}
+
+/** «Почему показали»: основание, фраза, на что похожа, вход SASRec, вклады признаков, альтернативы, оценки. */
+export function ExplanationView({ explanation, cardFor, compact = false }: Props) {
+  const basis = BASIS[explanation.basis]
+  const maxContribution = Math.max(...explanation.reasons.map((r) => Math.abs(r.contribution)), 1e-9)
+  const { scores } = explanation
+
+  return (
+    <div className="why">
+      <div className="why__head">
+        <span className={`basis basis--${explanation.basis}`} title={basis.hint}>
+          {basis.label}
+        </span>
+        <span className="why__hint">{basis.hint}</span>
+      </div>
+      <p className="why__summary">{explanation.summary}</p>
+
+      {explanation.similar_to.length > 0 && (
+        <div className="why__block">
+          <h4>Похожа на</h4>
+          <ul className="similar">
+            {explanation.similar_to.map((game) => (
+              <li key={game.app_id}>
+                <MiniCover appId={game.app_id} title={game.title} cardFor={cardFor} />
+                <span className="similar__title">{game.title}</span>
+                <span className="similar__value">{formatNumber(game.similarity)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {explanation.sequence && explanation.sequence.input && explanation.sequence.input.length > 0 && (
+        <div className="why__block">
+          <h4>История: что играют после этого</h4>
+          <p className="sequence">
+            {explanation.sequence.input.map((g) => (
+              <span key={g.app_id} className="sequence__item">
+                {g.title}
+              </span>
+            ))}
+            <span className="sequence__item sequence__item--target">{explanation.title}</span>
+          </p>
+          {explanation.sequence.rank != null && (
+            <p className="muted small">SASRec ставит её на {formatNumber(explanation.sequence.rank)}-е место во всём каталоге</p>
+          )}
+        </div>
+      )}
+
+      {explanation.reasons.length > 0 && (
+        <div className="why__block">
+          <h4>Главные причины (реранкер)</h4>
+          <ul className="reasons">
+            {explanation.reasons.map((reason) => {
+              const width = (Math.abs(reason.contribution) / maxContribution) * 50
+              return (
+                <li key={reason.feature} title={reason.feature}>
+                  <span className="reasons__title">
+                    {reason.title} <small>· {GROUP[reason.group]}</small>
+                  </span>
+                  <span className="reasons__bar" aria-hidden="true">
+                    <span
+                      className={reason.contribution >= 0 ? 'reasons__fill reasons__fill--up' : 'reasons__fill reasons__fill--down'}
+                      style={reason.contribution >= 0 ? { left: '50%', width: `${width}%` } : { right: '50%', width: `${width}%` }}
+                    />
+                  </span>
+                  <span className="reasons__value">{formatSigned(reason.contribution)}</span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+
+      {!compact && explanation.alternatives && explanation.alternatives.length > 0 && (
+        <div className="why__block">
+          <h4>Ещё рассматривали</h4>
+          <ol className="alternatives">
+            {explanation.alternatives.map((alt) => (
+              <li key={alt.app_id}>
+                <span>{alt.title}</span>
+                {alt.final != null && <span className="muted">{formatNumber(alt.final)}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      <details className="why__scores">
+        <summary>Оценки на каждом шаге</summary>
+        <dl>
+          {scores.formula != null && (
+            <>
+              <dt>Формула (профиль + популярность)</dt>
+              <dd>
+                {formatNumber(scores.formula)}
+                {scores.formula_rank != null && <small> · {formatNumber(scores.formula_rank)}-е место</small>}
+              </dd>
+            </>
+          )}
+          <dt>SASRec</dt>
+          <dd>{scores.sequence == null ? '—' : formatNumber(scores.sequence)}</dd>
+          <dt>Отбор кандидатов</dt>
+          <dd>
+            {formatNumber(scores.candidate_rank)} из {formatNumber(scores.candidates)}
+          </dd>
+          <dt>Реранкер</dt>
+          <dd>{scores.ranker == null ? '— (режим без модели)' : formatNumber(scores.ranker)}</dd>
+          {scores.quality_bonus != null && (
+            <>
+              <dt>Поправка на качество</dt>
+              <dd>{formatSigned(scores.quality_bonus)}</dd>
+            </>
+          )}
+          {scores.diversity_penalty != null && (
+            <>
+              <dt>Штраф за однообразие</dt>
+              <dd>{formatSigned(scores.diversity_penalty)}</dd>
+            </>
+          )}
+          <dt>Итог</dt>
+          <dd>{formatNumber(scores.final)}</dd>
+        </dl>
+      </details>
+    </div>
+  )
+}

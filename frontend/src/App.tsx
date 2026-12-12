@@ -1,80 +1,111 @@
 import { useState } from 'react'
-import { DEMO_GAMES } from './demoGames'
-import { GameWindow, type PlayRating } from './game-window/GameWindow'
-import { yandexGameUrl } from './game-window/protocol'
+import { SidePanel } from './panel/SidePanel'
+import { CardView } from './screens/CardView'
+import { LikedScreen } from './screens/LikedScreen'
+import { Onboarding } from './screens/Onboarding'
+import { PlayView } from './screens/PlayView'
+import { StatsScreen } from './screens/StatsScreen'
+import { Header } from './stand/Header'
+import { useHashRoute, useJuryMode } from './stand/routing'
+import { useStand, type Stand } from './stand/useStand'
 import './App.css'
 
-type RatedGame = PlayRating & { title: string }
-
-// Макет: выбор игры, окно Яндекс Игр и оценки. Позже оценки уйдут в POST /api/sessions/{id}/results.
 export default function App() {
-  const [appId, setAppId] = useState(DEMO_GAMES[0].appId)
-  const [ratings, setRatings] = useState<RatedGame[]>([])
-  const selected = DEMO_GAMES.find((game) => game.appId === appId)
+  const stand = useStand()
+  const [route, go] = useHashRoute()
+  const [jury, setJury] = useJuryMode()
 
-  const onRate = (rating: PlayRating) => {
-    const title = DEMO_GAMES.find((game) => game.appId === rating.app_id)?.title ?? `Игра ${rating.app_id}`
-    setRatings((list) => [{ ...rating, title }, ...list.filter((item) => item.app_id !== rating.app_id)])
+  if (stand.view === 'boot' || !stand.api) {
+    return (
+      <div className="boot">
+        {stand.error ? (
+          <div className="notice" role="alert">
+            <p>{stand.error.message}</p>
+            <button type="button" className="btn" onClick={stand.error.retry}>
+              Повторить
+            </button>
+          </div>
+        ) : (
+          <div className="spinner" aria-label="Загрузка" />
+        )}
+      </div>
+    )
   }
 
+  let content
+  if (route === 'stats') content = <StatsScreen api={stand.api} />
+  else if (route === 'liked' && stand.session) content = <LikedScreen key={stand.session.session_id} stand={stand} />
+  else if (stand.view === 'onboarding') content = <Onboarding api={stand.api} busy={stand.busy} onStart={(genres) => stand.start(genres)} />
+  else content = <Feed stand={stand} jury={jury} />
+
   return (
-    <div className="app">
-      <header className="app__header">
-        <h1>Во что сыграть дальше?</h1>
-        <span className="app__badge">макет окна игры</span>
-      </header>
-
-      <aside className="app__games" aria-label="Игры">
-        <h2>Игры</h2>
-        <ul>
-          {DEMO_GAMES.map((game) => (
-            <li key={game.appId}>
-              <button
-                type="button"
-                className={game.appId === appId ? 'game-card game-card--active' : 'game-card'}
-                aria-pressed={game.appId === appId}
-                onClick={() => setAppId(game.appId)}
-              >
-                <img src={game.image} alt="" loading="lazy" />
-                <span className="game-card__title">{game.title}</span>
-                <span className="game-card__genres">{game.genres.join(' · ')}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </aside>
-
-      <main className="app__window">
-        <GameWindow appId={appId} title={selected?.title} onRate={onRate} />
-        <p className="app__note">
-          Окно — обычная страница Яндекс Игр в браузере на нашем сервере: с рекламой Яндекса, без входа в аккаунт и без
-          ваших кук. Мы только показываем картинку и передаём клики. Звук пока не передаётся.
-        </p>
-      </main>
-
-      <aside className="app__ratings" aria-label="Оценки">
-        <h2>Оценки</h2>
-        {ratings.length === 0 ? (
-          <p className="app__empty">Сыграйте и ответьте «понравилась?» под окном — оценка появится здесь.</p>
-        ) : (
-          <ul>
-            {ratings.map((item) => (
-              <li key={item.app_id} className={item.liked ? 'rating rating--liked' : 'rating'}>
-                <span className="rating__mark">{item.liked ? '♥' : '✕'}</span>
-                <a href={yandexGameUrl(item.app_id)} target="_blank" rel="noopener noreferrer">
-                  {item.title}
-                </a>
-                <span className="rating__time">{formatSeconds(item.played_seconds)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </aside>
+    <div className="stand">
+      <Header stand={stand} route={route} go={go} jury={jury} setJury={setJury} />
+      {stand.error && (
+        <div className="notice stand__error" role="alert">
+          <p>{stand.error.message}</p>
+          <button type="button" className="btn" onClick={stand.error.retry}>
+            Повторить
+          </button>
+          <button type="button" className="btn btn--ghost" onClick={stand.dismissError} aria-label="Скрыть">
+            ×
+          </button>
+        </div>
+      )}
+      <main className="stand__main">{content}</main>
     </div>
   )
 }
 
-function formatSeconds(seconds: number): string {
-  if (seconds < 60) return `${seconds} с`
-  return `${Math.floor(seconds / 60)} мин ${seconds % 60} с`
+/** Лента: карточка (или окно игры) слева, панель справа. */
+function Feed({ stand, jury }: { stand: Stand; jury: boolean }) {
+  // Окно открыто для конкретной игры: пришла следующая карточка — окно само закрывается.
+  const [playingAppId, setPlayingAppId] = useState<number | null>(null)
+  const { current } = stand
+  const playing = current !== null && playingAppId === current.card.app_id
+
+  let main
+  if (stand.exhausted) {
+    main = (
+      <div className="empty-state">
+        <h2>Игры закончились</h2>
+        <p>Вы посмотрели всё, что модель смогла подобрать в этой сессии.</p>
+        <button type="button" className="btn btn--primary" onClick={stand.restart}>
+          Начать заново
+        </button>
+      </div>
+    )
+  } else if (!current) {
+    main = (
+      <div className="empty-state">
+        <div className="spinner" aria-label="Загрузка" />
+      </div>
+    )
+  } else if (playing) {
+    main = (
+      <PlayView
+        card={current.card}
+        onClose={() => setPlayingAppId(null)}
+        onRate={(liked, seconds) => void stand.rate(current.card.app_id, liked, seconds)}
+      />
+    )
+  } else {
+    main = (
+      <CardView
+        key={current.card.app_id}
+        card={current.card}
+        position={current.position}
+        busy={stand.busy}
+        onAnswer={stand.answer}
+        onPlay={() => setPlayingAppId(current.card.app_id)}
+      />
+    )
+  }
+
+  return (
+    <div className={playing ? 'feed feed--playing' : 'feed'}>
+      <div className="feed__main">{main}</div>
+      <SidePanel stand={stand} jury={jury} />
+    </div>
+  )
 }

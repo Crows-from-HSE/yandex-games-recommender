@@ -107,13 +107,13 @@ WebSocket `/browser/ws`. Бинарные сообщения сервера — 
 
 ## В стенде
 
-Компонент [`GameWindow`](../frontend/src/game-window/GameWindow.tsx):
+Компонент [`GameWindow`](../frontend/src/game-window/GameWindow.tsx). В стенде он открывается по «Играть» вместо карточки, панель остаётся справа ([`PlayView`](../frontend/src/screens/PlayView.tsx)):
 
 ```tsx
 <GameWindow appId={card.app_id} title={card.title} onRate={(r) => postResult(sessionId, r)} />
 ```
 
-`onRate` отдаёт `{app_id, liked, played_seconds}`. Это тело `POST /api/sessions/{id}/results` из [контракта](openapi.yaml) (#37). `app_id` берётся из открытой сейчас страницы: если игрок перешёл к другой игре прямо на Яндексе, оценка уйдёт ей.
+`onRate` отдаёт `{app_id, liked, played_seconds}`. Это тело `POST /api/sessions/{id}/results` из [контракта](openapi.yaml) (#37). Оценка всегда ставится игре с карточки: результат принимается только для показанных в сессии игр. Если игрок ушёл в другую игру прямо на Яндексе, вопрос называет игру с карточки. Для текущей карточки результат одновременно служит ответом на неё, и сразу приходит следующая карточка.
 
 На стенде фронтенд и `/browser` должны быть на одном адресе: обратный прокси передаёт `/browser/ws` на `game_browser` с заголовками `Upgrade` и `Connection`. Образ — на основе `mcr.microsoft.com/playwright/python` той же версии, что `playwright` в `uv.lock`.
 

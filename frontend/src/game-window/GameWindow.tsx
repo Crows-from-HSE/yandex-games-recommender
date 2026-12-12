@@ -9,6 +9,7 @@ type Props = {
   appId: number
   title?: string
   onRate?: (rating: PlayRating) => void
+  onClose?: () => void
 }
 
 const RESIZE_DEBOUNCE_MS = 200
@@ -26,7 +27,7 @@ const OVERLAY: Partial<Record<BrowserStatus, { text: string; action?: 'reconnect
  * Окно Яндекс Игр внутри стенда: настоящая страница игры открыта в Chromium на сервере,
  * сюда приходит картинка, а мышь и клавиатура уходят обратно. Оценка — наша логика поверх.
  */
-export function GameWindow({ appId, title, onRate }: Props) {
+export function GameWindow({ appId, title, onRate, onClose }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const browser = useGameBrowser(appId, canvasRef)
@@ -36,14 +37,15 @@ export function GameWindow({ appId, title, onRate }: Props) {
   const pendingMove = useRef<{ x: number; y: number } | null>(null)
   const moveFrame = useRef(0)
 
-  // Оцениваем ту игру, что сейчас открыта в окне: игрок мог перейти в другую прямо на Яндексе.
-  const currentAppId = browser.page?.appId ?? appId
+  // Оценка — всегда для игры с карточки (appId), даже если игрок ушёл в другую прямо на Яндексе:
+  // результат пишется только для показанных в сессии игр.
   const openedAt = useRef(0)
   const [rated, setRated] = useState<Record<number, boolean>>({})
+  const wandered = browser.page?.appId != null && browser.page.appId !== appId
 
   useEffect(() => {
     openedAt.current = Date.now()
-  }, [currentAppId])
+  }, [appId])
 
   const point = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current
@@ -142,17 +144,23 @@ export function GameWindow({ appId, title, onRate }: Props) {
   }
 
   const rate = (liked: boolean) => {
-    setRated((r) => ({ ...r, [currentAppId]: liked }))
-    onRate?.({ app_id: currentAppId, liked, played_seconds: Math.round((Date.now() - openedAt.current) / 1000) })
+    setRated((r) => ({ ...r, [appId]: liked }))
+    onRate?.({ app_id: appId, liked, played_seconds: Math.round((Date.now() - openedAt.current) / 1000) })
   }
 
   const overlay = OVERLAY[browser.status]
-  const shownTitle = browser.page?.appId === currentAppId ? cleanTitle(browser.page.title) : title
-  const rating = rated[currentAppId]
+  const pageTitle = browser.page?.title ? cleanTitle(browser.page.title) : ''
+  const shownTitle = wandered ? pageTitle : title || pageTitle
+  const rating = rated[appId]
 
   return (
     <section className="game-window">
       <header className="game-window__bar">
+        {onClose && (
+          <button type="button" className="game-window__close" onClick={onClose}>
+            ← К карточке
+          </button>
+        )}
         <button type="button" onClick={() => send({ type: 'nav', action: 'back' })} title="Назад" aria-label="Назад">
           ←
         </button>
@@ -160,7 +168,7 @@ export function GameWindow({ appId, title, onRate }: Props) {
           ⟳
         </button>
         <span className="game-window__title">{shownTitle || 'Яндекс Игры'}</span>
-        <a className="game-window__external" href={yandexGameUrl(currentAppId)} target="_blank" rel="noopener noreferrer">
+        <a className="game-window__external" href={yandexGameUrl(appId)} target="_blank" rel="noopener noreferrer">
           Открыть на Яндекс Играх ↗
         </a>
       </header>
@@ -170,7 +178,7 @@ export function GameWindow({ appId, title, onRate }: Props) {
           ref={canvasRef}
           className="game-window__canvas"
           tabIndex={0}
-          aria-label={`Игра «${shownTitle || currentAppId}»`}
+          aria-label={`Игра «${shownTitle || appId}»`}
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
@@ -188,7 +196,7 @@ export function GameWindow({ appId, title, onRate }: Props) {
                 <button type="button" onClick={browser.reconnect}>
                   Открыть окно снова
                 </button>
-                <a href={yandexGameUrl(currentAppId)} target="_blank" rel="noopener noreferrer">
+                <a href={yandexGameUrl(appId)} target="_blank" rel="noopener noreferrer">
                   Играть на Яндекс Играх ↗
                 </a>
               </div>
@@ -213,7 +221,7 @@ export function GameWindow({ appId, title, onRate }: Props) {
       <footer className="game-window__rate">
         {rating === undefined ? (
           <>
-            <span>Понравилась игра?</span>
+            <span>{wandered && title ? `Понравилась «${title}»?` : 'Понравилась игра?'}</span>
             <button type="button" className="game-window__no" onClick={() => rate(false)}>
               Нет
             </button>

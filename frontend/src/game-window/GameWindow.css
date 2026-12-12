@@ -146,3 +146,10 @@
   border-color: var(--accent);
   color: #fff;
 }
+
+.game-window__bar .game-window__close {
+  width: auto;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}

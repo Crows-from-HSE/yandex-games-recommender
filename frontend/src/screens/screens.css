@@ -1,0 +1,295 @@
+/* Онбординг */
+.onboarding {
+  max-width: 860px;
+  margin: 24px auto;
+}
+
+.onboarding h1 {
+  margin: 0 0 8px;
+  font-size: 30px;
+}
+
+.onboarding__lead {
+  max-width: 640px;
+  margin: 0 0 24px;
+  color: var(--muted);
+}
+
+.genre-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.genre {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: left;
+}
+
+.genre__title {
+  font-weight: 600;
+}
+
+.genre__count {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.genre--on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.onboarding__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+/* Карточка */
+.game-card-view {
+  display: grid;
+  gap: 16px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  touch-action: pan-y;
+  transition: border-color 0.15s;
+}
+
+.game-card-view--yes {
+  border-color: var(--yes);
+}
+
+.game-card-view--no {
+  border-color: var(--no);
+}
+
+.game-card-view__cover {
+  position: relative;
+}
+
+.game-card-view__cover .cover {
+  border-radius: 12px;
+}
+
+.game-card-view__position {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  font-size: 12px;
+}
+
+.game-card-view__body h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+}
+
+.game-card-view__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.game-card-view__rating {
+  margin-left: 4px;
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.game-card-view__rating small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.game-card-view__text {
+  margin: 0 0 4px;
+  color: #d5d5de;
+  white-space: pre-line;
+}
+
+.game-card-view__text--clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.game-card-view__actions {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 10px;
+}
+
+.game-card-view__actions .btn {
+  min-height: 48px;
+}
+
+.game-card-view__play {
+  padding: 8px 22px;
+}
+
+/* Окно игры */
+.play-view {
+  display: flex;
+  height: 100%;
+  min-height: 420px;
+}
+
+.play-view .game-window {
+  flex: 1;
+}
+
+/* Понравившиеся */
+.liked h1 {
+  margin: 0 0 16px;
+}
+
+.liked h2 {
+  margin: 32px 0 12px;
+  font-size: 18px;
+}
+
+.liked__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.liked__item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.liked__body {
+  flex: 1;
+}
+
+.liked__body h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.liked__body p {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.history {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history__row {
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.history__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.history__position {
+  width: 24px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.history__title {
+  flex: 1;
+  min-width: 160px;
+  font-weight: 600;
+}
+
+.history__why {
+  padding: 0 12px 12px;
+}
+
+/* Живой тест */
+.stats {
+  max-width: 760px;
+}
+
+.stats h1 {
+  margin: 0 0 8px;
+}
+
+.stats__table {
+  width: 100%;
+  margin: 20px 0 8px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats__table th,
+.stats__table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.stats__table th[scope='row'] {
+  color: var(--muted);
+  font-weight: 400;
+  text-align: left;
+}
+
+.stats__table thead th {
+  font-size: 16px;
+}
+
+@media (max-width: 600px) {
+  .game-card-view {
+    padding: 10px;
+  }
+
+  .game-card-view__body h2 {
+    font-size: 20px;
+  }
+
+  .game-card-view__actions {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .game-card-view__play {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+
+  .kbd {
+    display: none;
+  }
+}
