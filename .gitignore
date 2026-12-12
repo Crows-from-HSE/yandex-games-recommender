@@ -12,7 +12,7 @@ build/
 .env
 .env.*
 !.env.example
-data/
+/data/
 *.sqlite3*
 
 # Редакторы и ОС

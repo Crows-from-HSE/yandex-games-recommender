@@ -1,4 +1,4 @@
-"""CLI: python -m recommender {build,evaluate,embed,sequence,demo}."""
+"""CLI: python -m recommender {build,evaluate,embed,sequence,demo,precision5}."""
 
 from __future__ import annotations
 
@@ -61,6 +61,10 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--disliked", nargs="*", type=int, default=[], help="app_id")
     d.add_argument("-k", type=int, default=5)
 
+    t = sub.add_parser("precision5", help="сравнение по протоколу ТЗ: Precision@5 на тестовых профилях")
+    t.add_argument("--artifacts", type=Path, default=DEFAULT_ARTIFACTS)
+    t.add_argument("--make-testset", action="store_true", help="заново создать тестовые данные (обычно не нужно)")
+
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -117,6 +121,14 @@ def main(argv: list[str] | None = None) -> int:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         model.to_numpy().save(args.out)
         logging.info("SASRec в %s", args.out)
+    elif args.command == "precision5":
+        from .precision5 import RESULTS_FILE, TESTSET_FILE, run, table
+
+        results = run(args.artifacts, make=args.make_testset)
+        print(table(results))
+        lat = results["latency_ms"]
+        print(f"\nвремя выдачи: p50 {lat['p50']} мс, p95 {lat['p95']} мс ({lat['calls']} вызовов)")
+        print(f"тестовые данные: {TESTSET_FILE}, результаты: {RESULTS_FILE}")
     elif args.command == "embed":
         from .embed import embed_resumable, model_dir, sentence_encoder, texts
 
