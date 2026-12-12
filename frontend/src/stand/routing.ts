@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export type Route = 'feed' | 'liked' | 'stats'
+export type Route = 'feed' | 'liked' | 'stats' | 'journal'
 
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, '')
-  return path === 'liked' || path === 'stats' ? path : 'feed'
+  return path === 'liked' || path === 'stats' || path === 'journal' ? path : 'feed'
 }
 
-/** Экраны по адресу: #/ — лента, #/liked — понравившиеся, #/stats — живой тест. */
+/** Экраны по адресу: #/ — лента, #/liked — понравившиеся, #/stats — живой тест, #/journal — журнал сессии. */
 export function useHashRoute(): [Route, (route: Route) => void] {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash))
   useEffect(() => {

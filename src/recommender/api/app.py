@@ -37,6 +37,10 @@ from .schemas import (
     GameMapSchema,
     GenreSchema,
     HealthResponse,
+    JournalEventSchema,
+    JournalSchema,
+    LaunchCreate,
+    LaunchSchema,
     ModelHealth,
     ModeStatsSchema,
     NextCardSchema,
@@ -45,6 +49,7 @@ from .schemas import (
     PlayResultSchema,
     ProfileSchema,
     SessionCreate,
+    SessionGenresUpdate,
     SessionSchema,
     SessionStateSchema,
     ShownItemSchema,
@@ -467,6 +472,67 @@ def create_app(
             if not database.delete_session(conn, sid):
                 raise ApiError(404, "not_found", f"Сессия {sid} не найдена")
         return Response(status_code=204)
+
+    @app.patch("/api/sessions/{session_id}", response_model=SessionSchema, tags=["Сессия"])
+    def change_genres(session_id: UUID, payload: SessionGenresUpdate) -> SessionSchema:
+        """Смена жанров без сброса: ответы и результаты остаются, неотвеченная карточка подбирается заново."""
+        rec: Recommender = app.state.recommender
+        database: Database = app.state.db
+        sid = str(session_id)
+        app.state.limiter.check(sid)
+        known_genres = {g["name"] for g in rec.onboarding_genres()}
+        unknown = [g for g in payload.genres if g not in known_genres]
+        if unknown:
+            raise ApiError(422, "invalid_genre", f"Неизвестные жанры: {', '.join(unknown)}")
+        genres = list(dict.fromkeys(payload.genres))
+        with database.transaction() as conn:
+            if database.get_session(conn, sid) is None:
+                raise ApiError(404, "not_found", f"Сессия {sid} не найдена")
+            database.update_genres(conn, sid, genres)
+            replaced = database.drop_pending_impression(conn, sid)
+            detail = {"genres": genres} if replaced is None else {"genres": genres, "replaced_app_id": replaced}
+            database.insert_event(conn, sid, "genres", None, detail)
+            record = database.get_session(conn, sid)
+        return _session_schema(record)
+
+    @app.post("/api/sessions/{session_id}/launches", response_model=LaunchSchema, status_code=201, tags=["Результаты"])
+    def create_launch(session_id: UUID, payload: LaunchCreate) -> LaunchSchema:
+        """Переход в игру (журнал по ТЗ): «Играть» в окне стенда или ссылка на Яндекс Игры."""
+        database: Database = app.state.db
+        sid = str(session_id)
+        app.state.limiter.check(sid)
+        with database.transaction() as conn:
+            if database.get_session(conn, sid) is None:
+                raise ApiError(404, "not_found", f"Сессия {sid} не найдена")
+            if not database.has_impression(conn, sid, payload.app_id):
+                raise ApiError(409, "not_shown", f"Игра {payload.app_id} не показывалась в этой сессии")
+            event = database.insert_event(conn, sid, "launch", payload.app_id, {"source": payload.source})
+        return LaunchSchema(
+            id=event["id"], app_id=payload.app_id, source=payload.source, created_at=event["created_at"]
+        )
+
+    @app.get(
+        "/api/sessions/{session_id}/journal",
+        response_model=JournalSchema,
+        response_model_exclude_none=True,
+        tags=["Результаты"],
+    )
+    def get_journal(session_id: UUID) -> JournalSchema:
+        """Журнал сессии по ТЗ: показы, ответы, результаты игр, переходы в игры и смены жанров."""
+        rec: Recommender = app.state.recommender
+        database: Database = app.state.db
+        sid = str(session_id)
+        with database.read() as conn:
+            if database.get_session(conn, sid) is None:
+                raise ApiError(404, "not_found", f"Сессия {sid} не найдена")
+            rows = database.journal(conn, sid)
+        events = []
+        for row in rows:
+            app_id = row.get("app_id")
+            title = rec.games[rec.row[app_id]]["title"] if app_id in rec.row else None
+            fields = {k: v for k, v in row.items() if k != "session_id"}
+            events.append(JournalEventSchema(**fields, title=title))
+        return JournalSchema(session_id=session_id, events=events)
 
     @app.get("/api/sessions/{session_id}", response_model=SessionStateSchema, tags=["Сессия"])
     def get_session(session_id: UUID) -> SessionStateSchema:

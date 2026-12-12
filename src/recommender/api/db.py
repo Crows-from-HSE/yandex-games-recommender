@@ -60,6 +60,19 @@ CREATE TABLE IF NOT EXISTS results (
 
 CREATE INDEX IF NOT EXISTS idx_results_session_time
     ON results(session_id, created_at);
+
+-- Журнал по ТЗ: кроме показов, ответов и результатов — переходы в игры и смены жанров
+CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('launch', 'genres')),
+    app_id INTEGER,
+    detail_json TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_session_time
+    ON events(session_id, created_at);
 """
 
 
@@ -211,6 +224,71 @@ class Database:
             genres=list(genres),
             created_at=created_at,
         )
+
+    def update_genres(self, conn: sqlite3.Connection, session_id: str, genres: list[str]) -> None:
+        conn.execute(
+            "UPDATE sessions SET genres_json = ? WHERE session_id = ?",
+            (json.dumps(genres, ensure_ascii=False), session_id),
+        )
+
+    def drop_pending_impression(self, conn: sqlite3.Connection, session_id: str) -> int | None:
+        """Убрать последнюю карточку, если на неё не ответили и в неё не переходили: после смены жанров её
+        подбирают заново. Возвращает app_id убранной карточки — он попадает в журнал."""
+        last = conn.execute(
+            "SELECT id, app_id FROM impressions WHERE session_id = ? ORDER BY position DESC LIMIT 1",
+            (session_id,),
+        ).fetchone()
+        if last is None:
+            return None
+        answered = conn.execute(
+            """
+            SELECT 1 FROM answers WHERE session_id = ? AND app_id = ?
+            UNION SELECT 1 FROM results WHERE session_id = ? AND app_id = ?
+            UNION SELECT 1 FROM events WHERE session_id = ? AND app_id = ? AND kind = 'launch'
+            """,
+            (session_id, last["app_id"]) * 3,
+        ).fetchone()
+        if answered is not None:
+            return None
+        conn.execute("DELETE FROM impressions WHERE id = ?", (last["id"],))
+        return int(last["app_id"])
+
+    def insert_event(
+        self, conn: sqlite3.Connection, session_id: str, kind: str, app_id: int | None, detail: dict | None
+    ) -> dict:
+        created_at = utc_now()
+        cur = conn.execute(
+            "INSERT INTO events (session_id, kind, app_id, detail_json, created_at) VALUES (?, ?, ?, ?, ?)",
+            (session_id, kind, app_id, None if detail is None else json.dumps(detail, ensure_ascii=False), created_at),
+        )
+        return {"id": int(cur.lastrowid), "kind": kind, "app_id": app_id, "detail": detail, "created_at": created_at}
+
+    def journal(self, conn: sqlite3.Connection, session_id: str | None = None) -> list[dict]:
+        """Журнал по ТЗ: показы, ответы, результаты игр, переходы в игры и смены жанров — по времени.
+
+        session_id=None — все сессии (выгрузка для анализа).
+        """
+        where, args = ("WHERE session_id = ?", (session_id,)) if session_id else ("", ())
+        queries = {
+            "impression": "SELECT session_id, created_at AS at, position, app_id FROM impressions",
+            "answer": "SELECT session_id, updated_at AS at, app_id, answer FROM answers",
+            "result": "SELECT session_id, updated_at AS at, app_id, liked, played_seconds FROM results",
+            "event": "SELECT session_id, created_at AS at, kind, app_id, detail_json FROM events",
+        }
+        rows: list[dict] = []
+        for kind, sql in queries.items():
+            for r in conn.execute(f"{sql} {where}", args):
+                # sqlite3.Row при обходе отдаёт значения, а не ключи — поэтому keys(); у events свой kind
+                event = {"kind": kind, **{k: r[k] for k in r.keys() if k != "detail_json"}}  # noqa: SIM118
+                if kind == "result":
+                    event["liked"] = bool(event["liked"])
+                if kind == "event":
+                    event.update(json.loads(r["detail_json"]) if r["detail_json"] else {})
+                    if event["app_id"] is None:
+                        del event["app_id"]
+                rows.append(event)
+        rows.sort(key=lambda e: (e["session_id"], e["at"]))
+        return rows
 
     def delete_all_sessions(self, conn: sqlite3.Connection) -> int:
         """Обнулить живой тест: все сессии со всеми показами, ответами и результатами."""

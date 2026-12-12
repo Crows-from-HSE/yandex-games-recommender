@@ -9,6 +9,9 @@ import type {
   GameMap,
   Genre,
   Health,
+  Journal,
+  Launch,
+  LaunchSource,
   Mode,
   NextCard,
   PlayResult,
@@ -61,6 +64,14 @@ export function createApi(fetchImpl?: (request: Request) => Promise<Response>, b
       const body = (error ?? {}) as Partial<ApiErrorBody>
       throw new ApiError(response.status, body.code ?? 'http_error', body.message ?? `Сервер ответил ${response.status}`)
     },
+    /** Смена жанров без сброса: ответы остаются, карточка без ответа подбирается заново. */
+    changeGenres: async (id: string, genres: string[]): Promise<Session> =>
+      unwrap(await client.PATCH('/api/sessions/{session_id}', { params: session(id), body: { genres } })),
+    /** Переход в игру — в журнал: «Играть» в окне стенда или ссылка на Яндекс Игры. */
+    launch: async (id: string, appId: number, source: LaunchSource): Promise<Launch> =>
+      unwrap(await client.POST('/api/sessions/{session_id}/launches', { params: session(id), body: { app_id: appId, source } })),
+    journal: async (id: string): Promise<Journal> =>
+      unwrap(await client.GET('/api/sessions/{session_id}/journal', { params: session(id) })),
     sessionState: async (id: string): Promise<SessionState> =>
       unwrap(await client.GET('/api/sessions/{session_id}', { params: session(id) })),
     next: async (id: string): Promise<NextCard> =>

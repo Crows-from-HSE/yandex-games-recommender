@@ -171,6 +171,29 @@ paths:
         "204":
           description: сессия удалена
         "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Сессия]
+      summary: Сменить жанры без сброса профиля
+      description: |
+        Ответы, результаты и понравившиеся остаются; меняется старт профиля по жанрам. Карточка без ответа
+        (если она есть) подбирается заново уже с новыми жанрами. Смена пишется в журнал.
+      operationId: changeGenres
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionGenresUpdate" }
+            example: { genres: [race] }
+      responses:
+        "200":
+          description: жанры изменены
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Invalid" }
 
   /api/sessions/{session_id}/next:
     post:
@@ -265,6 +288,48 @@ paths:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/PlayResult" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/sessions/{session_id}/launches:
+    post:
+      tags: [Результаты]
+      summary: Переход в игру — для журнала
+      description: |
+        Пишется, когда игрок открыл игру: «Играть» в окне стенда (`window`) или ссылкой на Яндекс Игры (`link`).
+        Переход — не доказательство, что игрок играл (как и сказано в ТЗ); играл ли и понравилось ли — `/results`.
+      operationId: createLaunch
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LaunchCreate" }
+            example: { app_id: 295738, source: window }
+      responses:
+        "201":
+          description: переход записан
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Launch" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/NotShown" }
+        "422": { $ref: "#/components/responses/Invalid" }
+
+  /api/sessions/{session_id}/journal:
+    get:
+      tags: [Результаты]
+      summary: Журнал сессии
+      description: Показы, ответы, результаты игр, переходы в игры и смены жанров — по времени (требование ТЗ).
+      operationId: getJournal
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: журнал
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Journal" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /api/sessions/{session_id}/profile:
@@ -469,6 +534,67 @@ components:
           type: array
           items: { type: string }
         created_at: { type: string, format: date-time }
+
+    SessionGenresUpdate:
+      type: object
+      properties:
+        genres:
+          type: array
+          maxItems: 10
+          items: { type: string }
+          description: name жанров из `/api/genres`; пусто — без жанров
+
+    LaunchCreate:
+      type: object
+      required: [app_id]
+      properties:
+        app_id: { type: integer }
+        source:
+          type: string
+          enum: [window, link]
+          default: window
+          description: "`window` — «Играть» в окне стенда, `link` — ссылка на Яндекс Игры"
+
+    Launch:
+      type: object
+      required: [id, app_id, source, created_at]
+      properties:
+        id: { type: integer }
+        app_id: { type: integer }
+        source: { type: string, enum: [window, link] }
+        created_at: { type: string, format: date-time }
+
+    JournalEvent:
+      type: object
+      required: [at, kind]
+      properties:
+        at: { type: string, format: date-time }
+        kind:
+          type: string
+          enum: [impression, answer, result, launch, genres]
+          description: показ, ответ на карточку, результат игры, переход в игру, смена жанров
+        position: { type: integer, description: "номер карточки (у показа)" }
+        app_id: { type: integer }
+        title: { type: string }
+        answer: { type: string, enum: [interesting, not_interesting] }
+        liked: { type: boolean }
+        played_seconds: { type: [integer, "null"] }
+        source: { type: string, enum: [window, link] }
+        genres:
+          type: array
+          items: { type: string }
+        replaced_app_id:
+          type: integer
+          description: "у смены жанров — карточка без ответа, которую подобрали заново"
+
+    Journal:
+      type: object
+      required: [session_id, events]
+      properties:
+        session_id: { type: string, format: uuid }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/JournalEvent" }
 
     SessionState:
       type: object

@@ -839,3 +839,115 @@ def test_session_survives_model_catalog_change(rec, tmp_path: Path):
         nxt = client2.post(f"/api/sessions/{sid}/next")
         assert nxt.status_code == 200
         assert nxt.json()["card"]["app_id"] not in (c1, c2)
+
+
+def test_change_genres_keeps_answers_and_replaces_pending_card(api_client, validate_response):
+    """ТЗ: смена жанров без сброса — ответы и понравившиеся остаются, неотвеченная карточка подбирается заново."""
+    genres = [g["name"] for g in api_client.get("/api/genres").json()]
+    sid = api_client.post("/api/sessions", json={"genres": [genres[0]], "mode": "personal"}).json()["session_id"]
+    first = api_client.post(f"/api/sessions/{sid}/next").json()["card"]["app_id"]
+    pending = api_client.post(f"/api/sessions/{sid}/answers", json={"app_id": first, "answer": "interesting"}).json()[
+        "next"
+    ]["card"]["app_id"]
+
+    r = api_client.patch(f"/api/sessions/{sid}", json={"genres": [genres[1], genres[1]]})
+    assert r.status_code == 200
+    validate_response("/api/sessions/{session_id}", "patch", 200, r.json())
+    assert r.json()["genres"] == [genres[1]]
+
+    state = api_client.get(f"/api/sessions/{sid}").json()
+    assert [s["card"]["app_id"] for s in state["shown"]] == [first]
+    assert [c["app_id"] for c in state["liked"]] == [first]
+    nxt = api_client.post(f"/api/sessions/{sid}/next").json()
+    assert nxt["position"] == 2
+
+    journal = api_client.get(f"/api/sessions/{sid}/journal").json()
+    change = [e for e in journal["events"] if e["kind"] == "genres"]
+    assert change == [{"at": change[0]["at"], "kind": "genres", "genres": [genres[1]], "replaced_app_id": pending}]
+
+    bad = api_client.patch(f"/api/sessions/{sid}", json={"genres": ["no-such-genre"]})
+    assert bad.status_code == 422 and bad.json()["code"] == "invalid_genre"
+    validate_response("/api/sessions/{session_id}", "patch", 422, bad.json())
+    missing = api_client.patch(f"/api/sessions/{uuid4()}", json={"genres": []})
+    assert missing.status_code == 404
+    validate_response("/api/sessions/{session_id}", "patch", 404, missing.json())
+
+
+def test_launch_is_logged_and_keeps_card_on_genre_change(api_client, validate_response):
+    """Переход в игру пишется в журнал; карточку, в которую уже перешли, смена жанров не выкидывает."""
+    genres = [g["name"] for g in api_client.get("/api/genres").json()]
+    sid = api_client.post("/api/sessions", json={"genres": [genres[0]]}).json()["session_id"]
+    card = api_client.post(f"/api/sessions/{sid}/next").json()["card"]["app_id"]
+
+    not_shown = api_client.post(f"/api/sessions/{sid}/launches", json={"app_id": 99999999})
+    assert not_shown.status_code == 409 and not_shown.json()["code"] == "not_shown"
+    validate_response("/api/sessions/{session_id}/launches", "post", 409, not_shown.json())
+    for bad in ({"app_id": True}, {"app_id": card, "source": "tab"}, {}):
+        r_bad = api_client.post(f"/api/sessions/{sid}/launches", json=bad)
+        assert r_bad.status_code == 422
+        validate_response("/api/sessions/{session_id}/launches", "post", 422, r_bad.json())
+    unknown = api_client.post(f"/api/sessions/{uuid4()}/launches", json={"app_id": card})
+    assert unknown.status_code == 404
+
+    r = api_client.post(f"/api/sessions/{sid}/launches", json={"app_id": card})
+    assert r.status_code == 201
+    validate_response("/api/sessions/{session_id}/launches", "post", 201, r.json())
+    assert r.json()["source"] == "window"
+    api_client.post(f"/api/sessions/{sid}/launches", json={"app_id": card, "source": "link"})
+
+    api_client.patch(f"/api/sessions/{sid}", json={"genres": [genres[1]]})
+    assert api_client.post(f"/api/sessions/{sid}/next").json()["card"]["app_id"] == card
+    events = api_client.get(f"/api/sessions/{sid}/journal").json()["events"]
+    assert [e.get("source") for e in events if e["kind"] == "launch"] == ["window", "link"]
+    assert "replaced_app_id" not in next(e for e in events if e["kind"] == "genres")
+
+
+def test_journal_orders_all_event_kinds(api_client, rec, validate_response):
+    """Журнал по ТЗ: показы, ответы, переходы, результаты и смены жанров по времени, с названиями игр."""
+    sid = api_client.post("/api/sessions", json={"genres": ["race"]}).json()["session_id"]
+    first = api_client.post(f"/api/sessions/{sid}/next").json()["card"]
+    second = api_client.post(
+        f"/api/sessions/{sid}/answers", json={"app_id": first["app_id"], "answer": "not_interesting"}
+    ).json()["next"]["card"]
+    api_client.post(f"/api/sessions/{sid}/launches", json={"app_id": second["app_id"], "source": "link"})
+    api_client.post(f"/api/sessions/{sid}/results", json={"app_id": second["app_id"], "liked": True})
+
+    r = api_client.get(f"/api/sessions/{sid}/journal")
+    assert r.status_code == 200
+    validate_response("/api/sessions/{session_id}/journal", "get", 200, r.json())
+    events = r.json()["events"]
+    assert [e["kind"] for e in events] == ["impression", "answer", "impression", "launch", "result"]
+    assert [e["at"] for e in events] == sorted(e["at"] for e in events)
+    assert events[0] == {
+        "at": events[0]["at"],
+        "kind": "impression",
+        "position": 1,
+        "app_id": first["app_id"],
+        "title": first["title"],
+    }
+    assert events[1]["answer"] == "not_interesting"
+    assert events[4]["liked"] is True and events[4]["title"] == second["title"]
+
+    missing = api_client.get(f"/api/sessions/{uuid4()}/journal")
+    assert missing.status_code == 404
+    validate_response("/api/sessions/{session_id}/journal", "get", 404, missing.json())
+    assert api_client.delete(f"/api/sessions/{sid}").status_code == 204
+    assert api_client.get(f"/api/sessions/{sid}/journal").status_code == 404
+
+
+def test_cli_journal_export(rec, tmp_path: Path):
+    db_path = tmp_path / "journal.sqlite3"
+    settings = Settings(artifacts_dir=tmp_path / "artifacts", db_path=db_path, frontend_dist=tmp_path / "no-dist")
+    with TestClient(create_app(settings, recommender=rec)) as client:
+        sid = client.post("/api/sessions", json={"genres": ["race"]}).json()["session_id"]
+        app_id = client.post(f"/api/sessions/{sid}/next").json()["card"]["app_id"]
+        client.post(f"/api/sessions/{sid}/launches", json={"app_id": app_id})
+        client.patch(f"/api/sessions/{sid}", json={"genres": []})
+
+    out = tmp_path / "exports" / "journal.csv"
+    assert api_cli_main(["journal", "--db", str(db_path), "--out", str(out)]) == 0
+    with out.open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert [r["kind"] for r in rows] == ["impression", "launch", "genres"]
+    assert rows[1]["source"] == "window" and rows[1]["app_id"] == str(app_id)
+    assert rows[2]["genres"] == "" and all(r["session_id"] == sid for r in rows)

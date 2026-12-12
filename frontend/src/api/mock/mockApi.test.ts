@@ -141,6 +141,44 @@ describe('мок по контракту', () => {
     await expectError(api.deleteSession(session_id), 404, 'not_found')
   })
 
+  it('смена жанров без сброса: ответы остаются, карточка без ответа — заново', async () => {
+    const { session_id } = await api.createSession(['race'])
+    const first = (await api.next(session_id)).card!
+    const pending = (await api.answer(session_id, { app_id: first.app_id, answer: 'interesting' })).next!.card!
+    const updated = await api.changeGenres(session_id, ['puzzles', 'puzzles'])
+    expectSchema('Session', updated)
+    expect(updated.genres).toEqual(['puzzles'])
+    const state = await api.sessionState(session_id)
+    expect(state.shown.map((s) => s.card.app_id)).toEqual([first.app_id])
+    expect(state.liked.map((c) => c.app_id)).toEqual([first.app_id])
+    expect((await api.next(session_id)).position).toBe(2)
+    const change = (await api.journal(session_id)).events.find((e) => e.kind === 'genres')
+    expect(change).toMatchObject({ genres: ['puzzles'], replaced_app_id: pending.app_id })
+    await expectError(api.changeGenres(session_id, ['nope']), 422, 'invalid_genre')
+  })
+
+  it('журнал: показы, ответы, переходы в игры, результаты', async () => {
+    const { session_id } = await api.createSession(['race'])
+    const first = (await api.next(session_id)).card!
+    const second = (await api.answer(session_id, { app_id: first.app_id, answer: 'not_interesting' })).next!.card!
+    const launch = await api.launch(session_id, second.app_id, 'link')
+    expectSchema('Launch', launch)
+    await api.result(session_id, { app_id: second.app_id, liked: true, played_seconds: 30 })
+    await expectError(api.launch(session_id, 1, 'window'), 409, 'not_shown')
+
+    const journal = await api.journal(session_id)
+    expectSchema('Journal', journal)
+    expect(journal.events.map((e) => e.kind)).toEqual(['impression', 'answer', 'impression', 'launch', 'result'])
+    expect(journal.events[0]).toMatchObject({ position: 1, app_id: first.app_id, title: first.title })
+    expect(journal.events[3]).toMatchObject({ app_id: second.app_id, source: 'link' })
+
+    // в игру уже переходили — смена жанров карточку не выкидывает
+    const third = (await api.next(session_id)).card!
+    await api.launch(session_id, third.app_id, 'window')
+    await api.changeGenres(session_id, [])
+    expect((await api.next(session_id)).card?.app_id).toBe(third.app_id)
+  })
+
   it('сводка живого теста — только сессии со случайным режимом', async () => {
     const random = await api.createSession(['race'])
     const card = (await api.next(random.session_id)).card!

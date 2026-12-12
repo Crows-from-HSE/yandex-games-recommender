@@ -9,6 +9,8 @@ import type {
   Explanation,
   GameMap,
   Genre,
+  JournalEvent,
+  LaunchSource,
   Mode,
   NextCard,
   PlayResult,
@@ -40,9 +42,9 @@ type Fixture = {
 
 type Impression = { position: number; app_id: number; answer: Answer | null; explanation: Explanation }
 
-type MockSession = Session & { shown: Impression[]; results: PlayResult[] }
+type MockSession = Session & { shown: Impression[]; results: PlayResult[]; log?: JournalEvent[] }
 
-type Db = { sessions: Record<string, MockSession>; resultId: number }
+type Db = { sessions: Record<string, MockSession>; resultId: number; launchId?: number }
 
 type Storage = { load(): Db | null; save(db: Db): void }
 
@@ -378,7 +380,19 @@ function nextCard(s: MockSession): NextCard {
   const position = s.shown.length + 1
   const explanation = { ...explain(s, ranked, position), rank_change: rankChange(s, ranked[0].g.app_id) }
   s.shown.push({ position, app_id: ranked[0].g.app_id, answer: null, explanation })
+  record(s, { kind: 'impression', position, app_id: ranked[0].g.app_id })
   return { exhausted: false, position, card: toCard(ranked[0].g), explanation, profile: buildProfile(s, false) }
+}
+
+/** Журнал по ТЗ: показы, ответы, результаты, переходы в игры и смены жанров — по времени. */
+function record(s: MockSession, event: Omit<JournalEvent, 'at'>) {
+  s.log ??= []
+  s.log.push({ at: new Date().toISOString(), ...event })
+}
+
+function journal(s: MockSession) {
+  const events = (s.log ?? []).map((e) => (e.app_id === undefined ? e : { ...e, title: games.get(e.app_id)?.title }))
+  return { session_id: s.session_id, events }
 }
 
 function sessionState(s: MockSession): SessionState {
@@ -436,6 +450,21 @@ function readAnswer(body: unknown) {
   if (answer !== 'interesting' && answer !== 'not_interesting') invalid('answer — interesting или not_interesting')
   if (typeof next !== 'boolean') invalid('next — true или false')
   return { app_id, answer: answer as Answer, next }
+}
+
+function readLaunch(body: unknown): { app_id: number; source: LaunchSource } {
+  const { app_id, source = 'window' } = (body ?? {}) as Record<string, unknown>
+  if (!isInt(app_id)) invalid('app_id — целое число')
+  if (source !== 'window' && source !== 'link') invalid('source — window или link')
+  return { app_id, source }
+}
+
+function readGenres(body: unknown): string[] {
+  const { genres } = (body ?? {}) as { genres?: unknown }
+  if (!Array.isArray(genres) || genres.length > 10 || !genres.every((g) => typeof g === 'string')) invalid('genres — до 10 строк')
+  const unknown = genres.filter((g) => !fixture.genre_titles[g])
+  if (unknown.length) throw new HttpError(422, 'invalid_genre', `Неизвестные жанры: ${unknown.join(', ')}`)
+  return [...new Set(genres)]
 }
 
 function readResult(body: unknown) {
@@ -515,10 +544,29 @@ export function createMockFetch(
       delete db.sessions[s.session_id] // полный сброс профиля: сводка пересчитывается без сессии
       return new Response(null, { status: 204 })
     }
+    if (method === 'PATCH' && rest === '') {
+      s.genres = readGenres(body)
+      // карточку без ответа, без результата и без перехода в игру подбираем заново — уже с новыми жанрами
+      const last = s.shown.at(-1)
+      const launched = (appId: number) => (s.log ?? []).some((e) => e.kind === 'launch' && e.app_id === appId)
+      const pending = last && !last.answer && !s.results.some((r) => r.app_id === last.app_id) && !launched(last.app_id)
+      if (pending) s.shown.pop()
+      record(s, pending ? { kind: 'genres', genres: s.genres, replaced_app_id: last.app_id } : { kind: 'genres', genres: s.genres })
+      return json(200, publicSession(s))
+    }
+    if (method === 'POST' && rest === '/launches') {
+      const { app_id, source } = readLaunch(body)
+      requireShown(s, app_id)
+      const created_at = new Date().toISOString()
+      record(s, { kind: 'launch', app_id, source })
+      return json(201, { id: (db.launchId = (db.launchId ?? 0) + 1), app_id, source, created_at })
+    }
+    if (method === 'GET' && rest === '/journal') return json(200, journal(s))
     if (method === 'POST' && rest === '/next') return json(200, nextCard(s))
     if (method === 'POST' && rest === '/answers') {
       const { app_id, answer, next } = readAnswer(body)
       requireShown(s, app_id).answer = answer
+      record(s, { kind: 'answer', app_id, answer })
       return json(200, next ? { profile: buildProfile(s, false), next: nextCard(s) } : { profile: buildProfile(s, false) })
     }
     if (method === 'POST' && rest === '/results') {
@@ -527,6 +575,7 @@ export function createMockFetch(
       s.results = s.results.filter((r) => r.app_id !== input.app_id)
       const result: PlayResult = { id: ++db.resultId, session_id: s.session_id, ...input, mode: s.mode, position: imp.position, created_at: new Date().toISOString() }
       s.results.push(result)
+      record(s, { kind: 'result', app_id: input.app_id, liked: input.liked, played_seconds: input.played_seconds })
       return json(201, { result, profile: buildProfile(s, false) })
     }
     if (method === 'GET' && rest === '/results') return json(200, s.results)
@@ -547,7 +596,7 @@ export function createMockFetch(
   return async (request: Request): Promise<Response> => {
     const url = new URL(request.url)
     let body: unknown
-    if (request.method === 'POST') {
+    if (request.method === 'POST' || request.method === 'PATCH') {
       try {
         const text = await request.text()
         body = text ? JSON.parse(text) : {}
