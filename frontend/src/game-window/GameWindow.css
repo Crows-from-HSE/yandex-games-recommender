@@ -160,27 +160,13 @@
 
 .game-window__rate button {
   min-width: 72px;
-  padding: 8px 16px;
-  border-radius: 999px;
+  padding: 8px 14px;
+  border-radius: 10px;
   font-weight: 600;
 }
 
-.game-window__no {
-  background: var(--no-bg);
-  border-color: var(--no-bg);
-  color: var(--no-text);
-}
-
-.game-window__no:hover:not(:disabled) {
-  border-color: var(--no-bg);
-}
-
 .game-window__yes {
-  background: var(--yes);
-  border-color: var(--yes);
-  color: var(--yes-text);
-}
-
-.game-window__yes:hover:not(:disabled) {
-  border-color: var(--yes);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-on);
 }

@@ -105,17 +105,14 @@
 
 .panel-table {
   width: 100%;
-  margin-top: 8px;
+  margin-top: 6px;
   border-collapse: collapse;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  overflow: hidden;
   font-size: 13px;
 }
 
 .panel-table th,
 .panel-table td {
-  padding: 7px 10px;
+  padding: 6px 4px;
   text-align: left;
   border-bottom: 1px solid var(--line);
   color: var(--text);
@@ -126,12 +123,7 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--text);
-  background: var(--surface-2);
-}
-
-.panel-table tbody tr:nth-child(even) {
-  background: var(--surface-2);
+  color: var(--muted);
 }
 
 .panel-table tbody tr:last-child td,

@@ -42,13 +42,13 @@
 }
 
 .btn--no {
-  background: var(--no-bg);
-  border-color: var(--no-bg);
-  color: var(--no-text);
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--text);
 }
 
 .btn--no:hover:not(:disabled) {
-  border-color: var(--no-bg);
+  border-color: var(--surface-2);
 }
 
 .pill {

@@ -22,9 +22,8 @@ describe('GameWindow', () => {
     expect(noBtn).toHaveClass('game-window__no')
     expect(yesBtn).toHaveClass('game-window__yes')
 
-    expect(GAME_WINDOW_CSS).toMatch(/\.game-window__rate button\s*\{[^}]*border-radius:\s*999px/s)
-    expect(GAME_WINDOW_CSS).toMatch(/\.game-window__no\s*\{[^}]*background:\s*var\(--no-bg\)/s)
-    expect(GAME_WINDOW_CSS).toMatch(/\.game-window__yes\s*\{[^}]*background:\s*var\(--yes\)/s)
+    expect(GAME_WINDOW_CSS).toMatch(/\.game-window__rate button\s*\{[^}]*border-radius:\s*10px/s)
+    expect(GAME_WINDOW_CSS).toMatch(/\.game-window__yes\s*\{[^}]*background:\s*var\(--accent\)/s)
 
     fireEvent.click(screen.getByRole('button', { name: /К карточке/i }))
     expect(onClose).toHaveBeenCalledTimes(1)

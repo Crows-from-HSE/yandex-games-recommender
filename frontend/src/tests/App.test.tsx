@@ -26,9 +26,9 @@ vi.mock('../stand/useStand', () => ({
 import App from '../App'
 
 describe('App', () => {
-  it('applies light theme by default and renders onboarding screen', async () => {
+  it('applies dark theme by default and renders onboarding screen', async () => {
     render(<App />)
-    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(document.documentElement.dataset.theme).toBe('dark')
     expect(await screen.findByRole('button', { name: /Головоломки/ })).toBeInTheDocument()
   })
 })

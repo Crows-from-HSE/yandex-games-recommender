@@ -2,7 +2,7 @@ export type Theme = 'light' | 'dark'
 
 const THEME_KEY = 'stand.theme.v1'
 
-/** Читает сохранённую тему; по умолчанию для демо-стенда используется светлая. */
+/** Читает сохранённую тему; по умолчанию используется тёмная тема стенда. */
 export function getInitialTheme(): Theme {
   try {
     const saved = window.localStorage.getItem(THEME_KEY)
@@ -10,7 +10,7 @@ export function getInitialTheme(): Theme {
   } catch {
     // localStorage может быть недоступен в приватном режиме
   }
-  return 'light'
+  return 'dark'
 }
 
 /** Применяет тему к корневому элементу и сохраняет выбор пользователя. */
