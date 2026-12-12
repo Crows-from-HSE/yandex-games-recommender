@@ -15,7 +15,7 @@ if [[ -f .env ]]; then
     set +a
 fi
 
-REPO="${GH_REPO:-Crows-from-HSE/yandex-games-recommender}"
+REPO="${MODEL_REPO:-${GH_REPO:-Crows-from-HSE/yandex-games-recommender}}"
 RELEASE_TAG="${1:-latest}"
 
 if [[ "$RELEASE_TAG" == "latest" ]]; then
@@ -43,11 +43,14 @@ ASSET_INFO="$(python3 - "$RELEASE_JSON" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 assets = data.get("assets", [])
+by_name = {a.get("name", ""): a.get("browser_download_url", "") for a in assets}
 for ext in (".tar.gz", ".tgz", ".zip"):
     for asset in assets:
-        if asset.get("name", "").endswith(ext):
-            print(asset["name"])
+        name = asset.get("name", "")
+        if name.endswith(ext):
+            print(name)
             print(asset["browser_download_url"])
+            print(by_name.get(f"{name}.sha256", ""))
             sys.exit(0)
 sys.exit("В релизе не найден архив артефактов (.tar.gz/.tgz/.zip)")
 PY
@@ -55,10 +58,23 @@ PY
 
 ASSET_NAME="$(printf '%s\n' "$ASSET_INFO" | sed -n '1p')"
 ASSET_URL="$(printf '%s\n' "$ASSET_INFO" | sed -n '2p')"
+SHA_URL="$(printf '%s\n' "$ASSET_INFO" | sed -n '3p')"
 ARCHIVE_PATH="${TMP_DIR}/${ASSET_NAME}"
 
 echo "Скачиваю ${ASSET_NAME}..."
-curl "${CURL_ARGS[@]}" "$ASSET_URL" -o "$ARCHIVE_PATH"
+curl -fsSL "$ASSET_URL" -o "$ARCHIVE_PATH"
+
+if [[ -n "$SHA_URL" ]]; then
+    echo "Проверяю sha256..."
+    curl -fsSL "$SHA_URL" -o "${ARCHIVE_PATH}.sha256"
+    if command -v sha256sum >/dev/null 2>&1; then
+        (cd "$TMP_DIR" && sha256sum -c "${ASSET_NAME}.sha256")
+    else
+        (cd "$TMP_DIR" && shasum -a 256 -c "${ASSET_NAME}.sha256")
+    fi
+else
+    echo "В релизе нет ${ASSET_NAME}.sha256 — архив не проверен" >&2
+fi
 
 UNPACK_DIR="${TMP_DIR}/unpacked"
 mkdir -p "$UNPACK_DIR"
