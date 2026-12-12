@@ -1,4 +1,4 @@
-# Модель на стенде
+# Модель: сборка и выкладка
 
 В образе стенда нет ни данных, ни модели:
 - данные скрапера большие и содержат ники игроков, в публичном реестре им не место;
@@ -53,16 +53,22 @@ scripts/model_release.sh publish data/release/model
 
 ## Забрать на стенд
 
+**Стенд в Docker** (`deploy/`, задача #39): `deploy/fetch-artifacts.sh model-ГГГГ-ММ-ДД`. Скрипт:
+- скачивает архив релиза в том `artifacts`;
+- перезапускает `api`;
+- печатает `/health`.
+
+**Локальный запуск** (на ноутбуке, например на защите):
+
 ```bash
-scripts/model_release.sh fetch model-2026-12-12 /srv/stand/artifacts
-docker compose restart api
-curl -s https://<стенд>/health
+scripts/model_release.sh fetch model-2026-12-12 artifacts
+uv run --group serve uvicorn recommender.api:app --port 8000
 ```
 
 `fetch` работает без `gh`, нужен только `curl`. Он:
 - скачивает архив и проверяет sha256;
 - распаковывает его рядом;
-- подменяет папку целиком.
+- подменяет папку целиком. При битом архиве старая модель остаётся.
 
 После перезапуска API в `/health` должна быть дата сборки новой модели (`model.built_at`) и `ranker: true, sequence: true`.
 

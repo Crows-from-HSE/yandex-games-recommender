@@ -68,7 +68,7 @@ points = rec.game_map()  # GET /api/map: [{app_id, x, y, genre}, ...]
 - вклады реранкера;
 - место до последнего ответа (`rank_change`).
 
-Карточка с объяснением и профилем считается за 15 мс. Готовая модель для стенда лежит в GitHub Releases (`model-ГГГГ-ММ-ДД`); как собрать, выложить и забрать её — [deploy/README.md](deploy/README.md).
+Карточка с объяснением и профилем считается за 15 мс. Готовая модель для стенда лежит в GitHub Releases (`model-ГГГГ-ММ-ДД`); как собрать, выложить и забрать её — [docs/model-release.md](docs/model-release.md).
 
 Если в `data/export/` лежит `player_gender.csv` (`cd scraper && python -m yagames.gender ...`), сборка добавляет признак «доля девушек среди игроков игры», без него — пропуск.
 

@@ -5,7 +5,7 @@
 #   scripts/model_release.sh publish data/release/model          → релиз model-ГГГГ-ММ-ДД с архивом (нужен gh)
 #   scripts/model_release.sh fetch model-ГГГГ-ММ-ДД artifacts    → скачать, проверить sha256, подменить папку
 #
-# fetch работает без gh, только curl: репозиторий публичный. Подробности — deploy/README.md.
+# fetch работает без gh, только curl: репозиторий публичный. Подробности — docs/model-release.md.
 set -euo pipefail
 
 REPO="${MODEL_REPO:-Crows-from-HSE/yandex-games-recommender}"
@@ -37,7 +37,7 @@ publish() {
 Реранкер: $ranker, SASRec: $sequence. Только каталог игр и веса модели, без ников и историй игроков.
 Код сборки: $(git rev-parse --short HEAD).
 
-Скачать на стенд: \`scripts/model_release.sh fetch $tag artifacts\` (deploy/README.md)."
+Стенд в Docker: \`deploy/fetch-artifacts.sh $tag\`; локально: \`scripts/model_release.sh fetch $tag artifacts\` (docs/model-release.md)."
   if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
     gh release upload "$tag" "$tar" "$tar.sha256" --repo "$REPO" --clobber
   else
