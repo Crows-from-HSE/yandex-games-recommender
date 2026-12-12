@@ -18,11 +18,26 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  game-browser:
+    image: ghcr.io/crows-from-hse/yandex-games-recommender-browser:${TAG:-latest}
+    restart: unless-stopped
+    expose:
+      - "8090"
+    environment:
+      BROWSER_ALLOWED_ORIGINS: ${DEMO_URL:-https://localhost}
+      BROWSER_MAX_SESSIONS: ${BROWSER_MAX_SESSIONS:-3}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   caddy:
     image: caddy:2.9-alpine
     restart: unless-stopped
     depends_on:
       - api
+      - game-browser
     ports:
       - "80:80"
       - "443:443"
