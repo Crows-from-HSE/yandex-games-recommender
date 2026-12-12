@@ -26,6 +26,9 @@ services:
     environment:
       BROWSER_ALLOWED_ORIGINS: ${DEMO_URL:-https://localhost}
       BROWSER_MAX_SESSIONS: ${BROWSER_MAX_SESSIONS:-3}
+    # Chromium: ~0,6 ГБ без окон и до ~0,8 ГБ на окно с тяжёлой игрой. Лимит — чтобы при нехватке памяти
+    # перезапустилось окно игры, а не API (restart: unless-stopped поднимет его заново)
+    mem_limit: ${BROWSER_MEM_LIMIT:-3g}
     logging:
       driver: json-file
       options:
