@@ -1,0 +1,11 @@
+{$DEMO_DOMAIN:localhost} {
+	encode zstd gzip
+
+	header {
+		# Обложки с avatars.mds.yandex.net отдаются стабильно без заголовка Referer
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+	}
+
+	reverse_proxy api:8000
+}
