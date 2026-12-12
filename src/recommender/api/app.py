@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import math
 import secrets
@@ -12,9 +14,10 @@ from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -30,6 +33,8 @@ from .schemas import (
     AnswerResultSchema,
     CardSchema,
     ErrorResponse,
+    ExplanationSchema,
+    GameMapSchema,
     GenreSchema,
     HealthResponse,
     ModelHealth,
@@ -38,9 +43,7 @@ from .schemas import (
     PlayResultCreate,
     PlayResultCreatedSchema,
     PlayResultSchema,
-    ProfileMapSchema,
     ProfileSchema,
-    ProfileStage,
     SessionCreate,
     SessionSchema,
     SessionStateSchema,
@@ -155,38 +158,47 @@ def _result_schema(record: ResultRecord) -> PlayResultSchema:
     )
 
 
-def _profile_stage(session: SessionRecord, liked_count: int) -> ProfileStage:
-    if session.mode == "personal" and liked_count > 0:
-        return "personal"
-    if session.genres:
-        return "genres"
-    return "popular"
-
-
-def _minimal_profile(
+def _profile_schema(
+    rec: Recommender,
     session: SessionRecord,
-    liked_count: int,
-    disliked_count: int,
-    shown_count: int,
+    liked_ids: list[int],
+    disliked_ids: list[int],
+    shown_ids: list[int],
+    *,
+    include_vector: bool = False,
 ) -> ProfileSchema:
-    # В #36 заполняем базовые счетчики и стадию; срезы векторов добавляются в #38 после #43
-    return ProfileSchema(
-        stage=_profile_stage(session, liked_count),
-        liked_count=liked_count,
-        disliked_count=disliked_count,
-        shown_count=shown_count,
-        genres=[],
-        closest_games=[],
-        map=ProfileMapSchema(profile=None, liked=[], disliked=[]),
+    view = rec.profile_view(
+        liked=liked_ids,
+        disliked=disliked_ids,
+        genres=session.genres,
+        shown=shown_ids,
+        personal=(session.mode == "personal"),
+        include_vector=include_vector,
     )
+    return ProfileSchema.model_validate(view)
 
 
-def _profile_in_tx(conn: sqlite3.Connection, db: Database, session: SessionRecord) -> ProfileSchema:
+def _profile_in_tx(
+    conn: sqlite3.Connection,
+    db: Database,
+    rec: Recommender,
+    session: SessionRecord,
+    *,
+    include_vector: bool = False,
+) -> ProfileSchema:
     impressions = db.list_impressions(conn, session.session_id)
     answers = db.list_answers(conn, session.session_id)
     results = db.list_results(conn, session.session_id)
+    shown_ids = [imp.app_id for imp in impressions]
     liked_ids, disliked_ids = effective_signals(answers, results)
-    return _minimal_profile(session, len(liked_ids), len(disliked_ids), len(impressions))
+    return _profile_schema(
+        rec,
+        session,
+        liked_ids,
+        disliked_ids,
+        shown_ids,
+        include_vector=include_vector,
+    )
 
 
 def _next_card_in_tx(
@@ -194,41 +206,85 @@ def _next_card_in_tx(
     db: Database,
     rec: Recommender,
     session: SessionRecord,
-) -> NextCardSchema:
+) -> tuple[NextCardSchema, ProfileSchema]:
     impressions = db.list_impressions(conn, session.session_id)
     answers = db.list_answers(conn, session.session_id)
     results = db.list_results(conn, session.session_id)
 
-    answered_ids = {a.app_id for a in answers} | {r.app_id for r in results}
-    if impressions and impressions[-1].app_id not in answered_ids:
-        last = impressions[-1]
-        return NextCardSchema(
-            exhausted=False,
-            position=last.position,
-            card=_card_from_recommender(rec, last.app_id),
-        )
-
     shown_ids = [imp.app_id for imp in impressions]
     liked_ids, disliked_ids = effective_signals(answers, results)
-    cards = rec.next(
+    answered_ids = {a.app_id for a in answers} | {r.app_id for r in results}
+    if impressions and impressions[-1].app_id not in answered_ids and impressions[-1].app_id in rec.row:
+        last = impressions[-1]
+        profile = _profile_schema(rec, session, liked_ids, disliked_ids, shown_ids)
+        kwargs: dict[str, object] = {
+            "exhausted": False,
+            "position": last.position,
+            "card": _card_from_recommender(rec, last.app_id),
+            "profile": profile,
+        }
+        if last.explanation_json is not None:
+            kwargs["explanation"] = ExplanationSchema.model_validate(json.loads(last.explanation_json))
+        return NextCardSchema(**kwargs), profile
+
+    picked = rec.recommend(
         liked=liked_ids,
         disliked=disliked_ids,
         genres=session.genres,
         shown=shown_ids,
-        k=1,
         personal=(session.mode == "personal"),
     )
-    if not cards:
-        return NextCardSchema(exhausted=True)
+    if picked is None:
+        profile = _profile_schema(rec, session, liked_ids, disliked_ids, shown_ids)
+        return NextCardSchema(exhausted=True, profile=profile), profile
 
+    card, raw_explanation = picked
     position = len(impressions) + 1
-    app_id = cards[0].app_id
-    db.insert_impression(conn, session.session_id, position, app_id)
-    return NextCardSchema(
-        exhausted=False,
-        position=position,
-        card=_card_from_recommender(rec, app_id),
+    raw_explanation["position"] = position
+    db.insert_impression(
+        conn,
+        session.session_id,
+        position,
+        card.app_id,
+        explanation_json=json.dumps(raw_explanation, ensure_ascii=False),
     )
+    explanation = ExplanationSchema.model_validate(raw_explanation)
+    profile = _profile_schema(rec, session, liked_ids, disliked_ids, [*shown_ids, card.app_id])
+    return (
+        NextCardSchema(
+            exhausted=False,
+            position=position,
+            card=_card_from_recommender(rec, card.app_id),
+            explanation=explanation,
+            profile=profile,
+        ),
+        profile,
+    )
+
+
+def _etag_matches(header: str | None, etag: str) -> bool:
+    if not header:
+        return False
+    target = etag.removeprefix("W/").strip()
+    for part in header.split(","):
+        token = part.strip()
+        if token == "*" or token.removeprefix("W/").strip() == target:
+            return True
+    return False
+
+
+def _model_version(rec: Recommender) -> str:
+    return str(rec.meta.get("built_at") or f"v{rec.meta.get('version', ARTIFACT_VERSION)}")
+
+
+def _map_tag(rec: Recommender) -> str:
+    """Версия карты для ETag: дата сборки и отпечаток самой карты. За один день модель могут собрать
+    несколько раз, и у новой сборки другие координаты — по одной дате браузер отдал бы старую карту."""
+    digest = hashlib.sha1(str(len(rec.games)).encode())
+    if rec.map_components is not None:
+        digest.update(rec.map_mean.tobytes())
+        digest.update(rec.map_components.tobytes())
+    return f"{_model_version(rec)}-{digest.hexdigest()[:12]}"
 
 
 def _format_validation_message(exc: RequestValidationError) -> str:
@@ -305,6 +361,8 @@ def create_app(
         app.state.recommender = (
             recommender if recommender is not None else Recommender.load(active_settings.artifacts_dir)
         )
+        app.state.full_map = None
+        app.state.map_tag = None
         owns_db = db is None
         app.state.db = db if db is not None else Database(active_settings.db_path)
         try:
@@ -351,6 +409,33 @@ def create_app(
     def get_game(app_id: int) -> CardSchema:
         return _card_from_recommender(app.state.recommender, app_id)
 
+    @app.get(
+        "/api/map",
+        response_model=GameMapSchema,
+        response_model_exclude_unset=True,
+        tags=["Каталог"],
+    )
+    def get_map(
+        request: Request,
+        response: Response,
+        sample: Annotated[int | None, Query(ge=100, le=20000)] = None,
+    ) -> GameMapSchema | Response:
+        rec: Recommender = app.state.recommender
+        version = _model_version(rec)
+        if app.state.map_tag is None:
+            app.state.map_tag = _map_tag(rec)
+        etag = f'"{app.state.map_tag}"' if sample is None else f'"{app.state.map_tag}-s{sample}"'
+        headers = {"ETag": etag, "Cache-Control": "public, max-age=3600"}
+        if _etag_matches(request.headers.get("if-none-match"), etag):
+            return Response(status_code=304, headers=headers)
+
+        response.headers.update(headers)
+        if sample is None:
+            if app.state.full_map is None:
+                app.state.full_map = GameMapSchema.model_validate({"version": version, "points": rec.game_map()})
+            return app.state.full_map
+        return GameMapSchema.model_validate({"version": version, "points": rec.game_map(sample=sample)})
+
     @app.post("/api/sessions", response_model=SessionSchema, status_code=201, tags=["Сессия"])
     def create_session(payload: SessionCreate) -> SessionSchema:
         rec: Recommender = app.state.recommender
@@ -392,6 +477,7 @@ def create_app(
                 result=result_by_app.get(imp.app_id),
             )
             for imp in impressions
+            if imp.app_id in rec.row
         ]
         liked_ids, _ = effective_signals(answers, results)
         liked_cards = [_card_from_recommender(rec, app_id) for app_id in liked_ids if app_id in rec.row]
@@ -416,7 +502,8 @@ def create_app(
             record = database.get_session(conn, sid)
             if record is None:
                 raise ApiError(404, "not_found", f"Сессия {sid} не найдена")
-            return _next_card_in_tx(conn, database, rec, record)
+            next_item, _ = _next_card_in_tx(conn, database, rec, record)
+            return next_item
 
     @app.post(
         "/api/sessions/{session_id}/answers",
@@ -437,20 +524,21 @@ def create_app(
                 raise ApiError(409, "not_shown", f"Игра {payload.app_id} не показывалась в этой сессии")
 
             database.upsert_answer(conn, sid, payload.app_id, payload.answer)
-            next_item = _next_card_in_tx(conn, database, rec, record) if payload.next else None
-            profile = _profile_in_tx(conn, database, record)
-
-        if next_item is not None:
-            return AnswerResultSchema(profile=profile, next=next_item)
-        return AnswerResultSchema(profile=profile)
+            if payload.next:
+                next_item, profile = _next_card_in_tx(conn, database, rec, record)
+                return AnswerResultSchema(profile=profile, next=next_item)
+            profile = _profile_in_tx(conn, database, rec, record)
+            return AnswerResultSchema(profile=profile)
 
     @app.post(
         "/api/sessions/{session_id}/results",
         response_model=PlayResultCreatedSchema,
+        response_model_exclude_unset=True,
         status_code=201,
         tags=["Результаты"],
     )
     def create_result(session_id: UUID, payload: PlayResultCreate) -> PlayResultCreatedSchema:
+        rec: Recommender = app.state.recommender
         database: Database = app.state.db
         sid = str(session_id)
         app.state.limiter.check(sid)
@@ -469,7 +557,7 @@ def create_app(
                 payload.played_seconds,
                 payload.note,
             )
-            profile = _profile_in_tx(conn, database, record)
+            profile = _profile_in_tx(conn, database, rec, record)
 
         return PlayResultCreatedSchema(result=_result_schema(saved), profile=profile)
 
@@ -487,6 +575,67 @@ def create_app(
                 raise ApiError(404, "not_found", f"Сессия {sid} не найдена")
             rows = database.list_results(conn, sid, order_by="created")
         return [_result_schema(r) for r in rows]
+
+    @app.get(
+        "/api/sessions/{session_id}/profile",
+        response_model=ProfileSchema,
+        response_model_exclude_unset=True,
+        tags=["Профиль и объяснения"],
+    )
+    def get_profile(
+        session_id: UUID,
+        include: Annotated[list[str] | None, Query()] = None,
+    ) -> ProfileSchema:
+        tokens = [tok.strip() for raw in (include or ()) for tok in raw.split(",") if tok.strip()]
+        invalid = [tok for tok in tokens if tok != "vector"]
+        if invalid:
+            raise ApiError(422, "validation_error", f"Неизвестное значение include: {', '.join(invalid)}")
+        include_vector = "vector" in tokens
+
+        rec: Recommender = app.state.recommender
+        database: Database = app.state.db
+        sid = str(session_id)
+        with database.read() as conn:
+            record = database.get_session(conn, sid)
+            if record is None:
+                raise ApiError(404, "not_found", f"Сессия {sid} не найдена")
+            return _profile_in_tx(conn, database, rec, record, include_vector=include_vector)
+
+    @app.get(
+        "/api/sessions/{session_id}/explanations/latest",
+        response_model=ExplanationSchema,
+        response_model_exclude_unset=True,
+        tags=["Профиль и объяснения"],
+    )
+    def get_latest_explanation(session_id: UUID) -> ExplanationSchema:
+        database: Database = app.state.db
+        sid = str(session_id)
+        with database.read() as conn:
+            record = database.get_session(conn, sid)
+            if record is None:
+                raise ApiError(404, "not_found", f"Сессия {sid} не найдена")
+            imp = database.get_latest_impression(conn, sid)
+        if imp is None or imp.explanation_json is None:
+            raise ApiError(404, "not_found", "Для этой сессии ещё нет объяснений")
+        return ExplanationSchema.model_validate(json.loads(imp.explanation_json))
+
+    @app.get(
+        "/api/sessions/{session_id}/explanations/{app_id}",
+        response_model=ExplanationSchema,
+        response_model_exclude_unset=True,
+        tags=["Профиль и объяснения"],
+    )
+    def get_explanation(session_id: UUID, app_id: int) -> ExplanationSchema:
+        database: Database = app.state.db
+        sid = str(session_id)
+        with database.read() as conn:
+            record = database.get_session(conn, sid)
+            if record is None:
+                raise ApiError(404, "not_found", f"Сессия {sid} не найдена")
+            imp = database.get_impression(conn, sid, app_id)
+        if imp is None or imp.explanation_json is None:
+            raise ApiError(404, "not_found", f"Объяснение для игры {app_id} не найдено")
+        return ExplanationSchema.model_validate(json.loads(imp.explanation_json))
 
     @app.get("/api/stats", response_model=StatsSchema, tags=["Результаты"])
     def get_stats() -> StatsSchema:

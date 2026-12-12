@@ -231,6 +231,15 @@ class Database:
             created_at=row["created_at"],
         )
 
+    @staticmethod
+    def _row_to_impression(row: sqlite3.Row) -> ImpressionRecord:
+        return ImpressionRecord(
+            position=int(row["position"]),
+            app_id=int(row["app_id"]),
+            explanation_json=row["explanation_json"],
+            created_at=row["created_at"],
+        )
+
     def list_impressions(self, conn: sqlite3.Connection, session_id: str) -> list[ImpressionRecord]:
         rows = conn.execute(
             """
@@ -241,15 +250,31 @@ class Database:
             """,
             (session_id,),
         ).fetchall()
-        return [
-            ImpressionRecord(
-                position=int(r["position"]),
-                app_id=int(r["app_id"]),
-                explanation_json=r["explanation_json"],
-                created_at=r["created_at"],
-            )
-            for r in rows
-        ]
+        return [self._row_to_impression(r) for r in rows]
+
+    def get_impression(self, conn: sqlite3.Connection, session_id: str, app_id: int) -> ImpressionRecord | None:
+        row = conn.execute(
+            """
+            SELECT position, app_id, explanation_json, created_at
+            FROM impressions
+            WHERE session_id = ? AND app_id = ?
+            """,
+            (session_id, app_id),
+        ).fetchone()
+        return None if row is None else self._row_to_impression(row)
+
+    def get_latest_impression(self, conn: sqlite3.Connection, session_id: str) -> ImpressionRecord | None:
+        row = conn.execute(
+            """
+            SELECT position, app_id, explanation_json, created_at
+            FROM impressions
+            WHERE session_id = ?
+            ORDER BY position DESC
+            LIMIT 1
+            """,
+            (session_id,),
+        ).fetchone()
+        return None if row is None else self._row_to_impression(row)
 
     def has_impression(self, conn: sqlite3.Connection, session_id: str, app_id: int) -> bool:
         row = conn.execute(
@@ -267,19 +292,20 @@ class Database:
         session_id: str,
         position: int,
         app_id: int,
+        explanation_json: str | None = None,
     ) -> ImpressionRecord:
         created_at = utc_now()
         conn.execute(
             """
             INSERT INTO impressions (session_id, position, app_id, explanation_json, created_at)
-            VALUES (?, ?, ?, NULL, ?)
+            VALUES (?, ?, ?, ?, ?)
             """,
-            (session_id, position, app_id, created_at),
+            (session_id, position, app_id, explanation_json, created_at),
         )
         return ImpressionRecord(
             position=position,
             app_id=app_id,
-            explanation_json=None,
+            explanation_json=explanation_json,
             created_at=created_at,
         )
 

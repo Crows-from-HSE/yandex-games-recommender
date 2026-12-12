@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field, StrictBool, field_validator
 Mode = Literal["personal", "base"]
 AnswerValue = Literal["interesting", "not_interesting"]
 ProfileStage = Literal["popular", "genres", "personal"]
+ExplanationBasis = Literal["history", "preferences", "genres", "popular", "quality"]
+ReasonGroup = Literal["formula", "sequence", "liked", "disliked", "genres", "game", "session"]
 
 
 class ErrorResponse(BaseModel):
@@ -108,20 +110,108 @@ class ProfileMapSchema(BaseModel):
     disliked: list[MapPointSchema]
 
 
+class ProfileKeywordSchema(BaseModel):
+    word: str
+    weight: float
+
+
+class ProfileVectorSchema(BaseModel):
+    content: list[float]
+    cf: list[float]
+    norm: float
+
+
 class ProfileSchema(BaseModel):
     stage: ProfileStage
     liked_count: int
     disliked_count: int
     shown_count: int
     genres: list[ProfileGenreSchema]
+    keywords: list[ProfileKeywordSchema] | None = None
     closest_games: list[SimilarGameSchema]
     map: ProfileMapSchema
+    vector: ProfileVectorSchema | None = None
+
+
+class SequenceInputItemSchema(BaseModel):
+    app_id: int
+    title: str
+
+
+class ExplanationSequenceSchema(BaseModel):
+    input: list[SequenceInputItemSchema]
+    rank: int
+
+
+class ExplanationScoresSchema(BaseModel):
+    formula: float | None = None
+    formula_rank: int | None = None
+    sequence: float | None = None
+    candidate_rank: int
+    candidates: int
+    ranker: float | None = None
+    quality_bonus: float = 0.0
+    diversity_penalty: float = 0.0
+    final: float
+
+
+class ExplanationReasonSchema(BaseModel):
+    feature: str
+    title: str
+    group: ReasonGroup
+    contribution: float
+
+
+class ExplanationAlternativeSchema(BaseModel):
+    app_id: int
+    title: str
+    final: float
+
+
+class RankChangeAnswerSchema(BaseModel):
+    app_id: int
+    title: str
+    answer: AnswerValue
+
+
+class RankChangeSchema(BaseModel):
+    before: int | None
+    after: int
+    answer: RankChangeAnswerSchema
+
+
+class ExplanationSchema(BaseModel):
+    app_id: int
+    title: str
+    position: int
+    basis: ExplanationBasis
+    summary: str
+    similar_to: list[SimilarGameSchema]
+    sequence: ExplanationSequenceSchema | None = None
+    scores: ExplanationScoresSchema
+    reasons: list[ExplanationReasonSchema]
+    alternatives: list[ExplanationAlternativeSchema] = Field(default_factory=list)
+    rank_change: RankChangeSchema | None = None
+
+
+class GameMapPointSchema(BaseModel):
+    app_id: int
+    x: float
+    y: float
+    genre: str | None = None
+
+
+class GameMapSchema(BaseModel):
+    version: str
+    points: list[GameMapPointSchema]
 
 
 class NextCardSchema(BaseModel):
     exhausted: bool
     position: int | None = None
     card: CardSchema | None = None
+    explanation: ExplanationSchema | None = None
+    profile: ProfileSchema | None = None
 
 
 class AnswerCreate(BaseModel):

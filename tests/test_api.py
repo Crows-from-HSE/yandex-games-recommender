@@ -130,8 +130,9 @@ def test_next_idempotent_without_answer_and_session_flow(api_client, validate_re
     validate_response("/api/sessions/{session_id}/next", "post", 200, card1)
     assert card1["exhausted"] is False
     assert card1["position"] == 1
-    assert "explanation" not in card1
-    assert "profile" not in card1
+    assert card1["explanation"]["app_id"] == card1["card"]["app_id"]
+    assert card1["profile"]["stage"] == "genres"
+    assert card1["profile"]["shown_count"] == 1
 
     again = api_client.post(f"/api/sessions/{sid}/next")
     assert again.status_code == 200
@@ -210,7 +211,8 @@ def test_session_persists_across_restart_and_exhausts_catalog(rec, tmp_path: Pat
                 json={"app_id": app_id, "answer": answer, "next": True},
             ).json()
             current = res["next"]
-        assert current == {"exhausted": True}
+        assert current["exhausted"] is True
+        assert "card" not in current
         validate_response("/api/sessions/{session_id}/next", "post", 200, current)
         assert len(seen) == len(rec.games)
 
@@ -243,6 +245,19 @@ def test_unknown_session_and_bad_uuid_errors(api_client, validate_response):
             {"app_id": 1000, "liked": True},
         ),
         ("get", "/api/sessions/{session_id}/results", f"/api/sessions/{missing}/results", None),
+        ("get", "/api/sessions/{session_id}/profile", f"/api/sessions/{missing}/profile", None),
+        (
+            "get",
+            "/api/sessions/{session_id}/explanations/latest",
+            f"/api/sessions/{missing}/explanations/latest",
+            None,
+        ),
+        (
+            "get",
+            "/api/sessions/{session_id}/explanations/{app_id}",
+            f"/api/sessions/{missing}/explanations/1000",
+            None,
+        ),
     ):
         r = (
             getattr(api_client, method)(path, json=payload)
@@ -595,3 +610,161 @@ def test_cli_export_csv_and_backup(rec, tmp_path: Path):
             assert res[0].liked is True
     finally:
         restored.close()
+
+
+def test_profile_and_vector_include(api_client, rec, validate_response):
+    sid = api_client.post("/api/sessions", json={"genres": ["race"], "mode": "personal"}).json()["session_id"]
+    card1 = api_client.post(f"/api/sessions/{sid}/next").json()
+    app1 = card1["card"]["app_id"]
+    api_client.post(f"/api/sessions/{sid}/answers", json={"app_id": app1, "answer": "interesting", "next": False})
+
+    r = api_client.get(f"/api/sessions/{sid}/profile")
+    assert r.status_code == 200
+    prof = r.json()
+    validate_response("/api/sessions/{session_id}/profile", "get", 200, prof)
+    assert "vector" not in prof
+    assert prof["stage"] == "personal"
+    assert prof["genres"]
+    assert prof["map"]["profile"] is not None
+    assert [p["app_id"] for p in prof["map"]["liked"]] == [app1]
+
+    r_vec = api_client.get(f"/api/sessions/{sid}/profile?include=vector")
+    assert r_vec.status_code == 200
+    vec = r_vec.json()["vector"]
+    assert len(vec["content"]) == rec.meta["dims"]["content"]
+    assert len(vec["cf"]) == rec.meta["dims"]["cf"]
+    assert vec["norm"] > 0
+
+    r_bad = api_client.get(f"/api/sessions/{sid}/profile?include=unknown")
+    assert r_bad.status_code == 422
+    assert r_bad.json()["code"] == "validation_error"
+
+
+def test_explanations_snapshot_persists_and_base_mode(rec, tmp_path: Path, validate_response):
+    db_path = tmp_path / "expl.sqlite3"
+    settings = Settings(artifacts_dir=tmp_path / "artifacts", db_path=db_path, frontend_dist=tmp_path / "no-dist")
+
+    with TestClient(create_app(settings, recommender=rec)) as client:
+        sid = client.post("/api/sessions", json={"genres": ["race"], "mode": "personal"}).json()["session_id"]
+
+        # До первого показа объяснения нет
+        assert client.get(f"/api/sessions/{sid}/explanations/latest").status_code == 404
+
+        c1 = client.post(f"/api/sessions/{sid}/next").json()
+        app1 = c1["card"]["app_id"]
+        expl1 = c1["explanation"]
+        assert expl1["position"] == 1
+        assert expl1["rank_change"] is None
+
+        latest1 = client.get(f"/api/sessions/{sid}/explanations/latest")
+        assert latest1.status_code == 200
+        validate_response("/api/sessions/{session_id}/explanations/latest", "get", 200, latest1.json())
+        assert latest1.json() == expl1
+
+        # Продвигаем сессию на 3 шага: профиль меняется, но снимок 1-й карточки не пересчитывается
+        cur = c1
+        for _ in range(3):
+            ans = client.post(
+                f"/api/sessions/{sid}/answers",
+                json={"app_id": cur["card"]["app_id"], "answer": "interesting", "next": True},
+            ).json()
+            cur = ans["next"]
+
+        assert cur["explanation"]["rank_change"] is not None
+        latest_now = client.get(f"/api/sessions/{sid}/explanations/latest").json()
+        assert latest_now == cur["explanation"]
+
+        snap1 = client.get(f"/api/sessions/{sid}/explanations/{app1}")
+        assert snap1.status_code == 200
+        validate_response("/api/sessions/{session_id}/explanations/{app_id}", "get", 200, snap1.json())
+        assert snap1.json() == expl1
+        assert client.get(f"/api/sessions/{sid}/explanations/99999999").status_code == 404
+
+        # Режим base без жанров: basis == popular, без оценок реранкера
+        sid_base = client.post("/api/sessions", json={"mode": "base"}).json()["session_id"]
+        b1 = client.post(f"/api/sessions/{sid_base}/next").json()
+        assert b1["explanation"]["basis"] == "popular"
+        assert b1["explanation"]["scores"]["ranker"] is None
+        assert b1["explanation"]["reasons"] == []
+        validate_response("/api/sessions/{session_id}/next", "post", 200, b1)
+
+    # Снимок объяснения читается из SQLite после перезапуска
+    with TestClient(create_app(settings, recommender=rec)) as client2:
+        assert client2.get(f"/api/sessions/{sid}/explanations/{app1}").json() == expl1
+
+
+def test_game_map_etag_changes_with_map_same_day(rec, tmp_path: Path):
+    """Две сборки за один день (одинаковый built_at) с разной картой — разные ETag."""
+    import copy
+
+    other = copy.copy(rec)
+    other.map_components = rec.map_components[::-1].copy()
+    tags = []
+    for model in (rec, other):
+        db_path = tmp_path / f"{id(model)}.sqlite3"
+        settings = Settings(artifacts_dir=tmp_path / "artifacts", db_path=db_path, frontend_dist=tmp_path / "x")
+        with TestClient(create_app(settings, recommender=model)) as client:
+            tags.append(client.get("/api/map").headers["etag"])
+    assert other.meta["built_at"] == rec.meta["built_at"]
+    assert tags[0] != tags[1]
+
+
+def test_game_map_etag_and_304(api_client, rec, validate_response):
+    r1 = api_client.get("/api/map")
+    assert r1.status_code == 200
+    body = r1.json()
+    validate_response("/api/map", "get", 200, body)
+    assert body["version"] == rec.meta["built_at"]
+    assert len(body["points"]) == len(rec.games)
+    etag = r1.headers["etag"]
+    assert rec.meta["built_at"] in etag
+
+    r_304 = api_client.get("/api/map", headers={"If-None-Match": etag})
+    assert r_304.status_code == 304
+    assert r_304.text == ""
+    assert r_304.headers["etag"] == etag
+
+    r_weak = api_client.get("/api/map", headers={"If-None-Match": f"W/{etag}"})
+    assert r_weak.status_code == 304
+
+    r_sample = api_client.get("/api/map?sample=100")
+    assert r_sample.status_code == 200
+    assert len(r_sample.json()["points"]) == len(rec.games)
+
+    assert api_client.get("/api/map?sample=50").status_code == 422
+
+
+def test_session_survives_model_catalog_change(rec, tmp_path: Path):
+    """После обновления модели сессия в SQLite восстанавливается, даже если часть игр пропала из каталога."""
+    from recommender.model import Recommender
+
+    db_path = tmp_path / "swap.sqlite3"
+    settings = Settings(artifacts_dir=tmp_path / "artifacts", db_path=db_path, frontend_dist=tmp_path / "no-dist")
+
+    with TestClient(create_app(settings, recommender=rec)) as client1:
+        sid = client1.post("/api/sessions", json={"genres": ["race"], "mode": "personal"}).json()["session_id"]
+        c1 = client1.post(f"/api/sessions/{sid}/next").json()["card"]["app_id"]
+        c2 = client1.post(
+            f"/api/sessions/{sid}/answers",
+            json={"app_id": c1, "answer": "interesting", "next": True},
+        ).json()["next"]["card"]["app_id"]
+
+    # Собираем уменьшенную модель без c1 и c2 (c2 оставалась без ответа)
+    keep = [i for i, g in enumerate(rec.games) if g["app_id"] not in (c1, c2)]
+    shrunk = Recommender(
+        [rec.games[i] for i in keep],
+        rec.vectors[keep],
+        rec.pop[keep],
+        rec.genres,
+        rec.meta,
+    )
+
+    with TestClient(create_app(settings, recommender=shrunk)) as client2:
+        state = client2.get(f"/api/sessions/{sid}")
+        assert state.status_code == 200
+        assert state.json()["shown"] == []
+        assert state.json()["liked"] == []
+
+        nxt = client2.post(f"/api/sessions/{sid}/next")
+        assert nxt.status_code == 200
+        assert nxt.json()["card"]["app_id"] not in (c1, c2)
