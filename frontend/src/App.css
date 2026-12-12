@@ -163,7 +163,7 @@
 
 .feed {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-columns: minmax(0, 1fr) clamp(460px, 38vw, 640px);
   gap: 20px;
   align-items: start;
 }

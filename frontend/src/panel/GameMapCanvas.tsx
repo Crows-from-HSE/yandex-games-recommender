@@ -5,7 +5,7 @@ import './panel.css'
 
 type Props = { map: GameMap; profile: Profile | null; genres: Genre[] }
 
-const HEIGHT = 220
+const HEIGHT = 260
 const MOVE_MS = 700
 
 /**
