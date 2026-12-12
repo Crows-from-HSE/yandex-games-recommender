@@ -18,8 +18,17 @@ recommender = "recommender.__main__:main"
 
 [dependency-groups]
 dev = [
+    { include-group = "serve" },
+    "httpx>=0.27",
+    "jsonschema>=4.23",
     "pytest>=8",
+    "pyyaml>=6",
     "ruff>=0.6",
+]
+# API демо-стенда (uvicorn recommender.api:app): без torch и playwright.
+serve = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
 ]
 # Эмбеддинги описаний (python -m recommender embed): только для офлайн-сборки, на стенде не нужны.
 embed = [
