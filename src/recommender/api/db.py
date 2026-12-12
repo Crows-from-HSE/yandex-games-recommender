@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import statistics
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS sessions (
@@ -95,9 +97,26 @@ class AnswerRecord:
 @dataclass(frozen=True)
 class ResultRecord:
     id: int
+    session_id: str
     app_id: int
     liked: bool
+    played_seconds: int | None
+    note: str | None
+    mode: str
+    position: int
+    created_at: str
     updated_at: str
+
+
+@dataclass(frozen=True)
+class ModeStatsRecord:
+    mode: str
+    sessions: int
+    cards: int
+    interesting_share: float
+    results: int
+    liked_share: float
+    median_played_seconds: float | None
 
 
 def effective_signals(
@@ -297,22 +316,188 @@ class Database:
             (session_id, app_id, answer, now, now),
         )
 
-    def list_results(self, conn: sqlite3.Connection, session_id: str) -> list[ResultRecord]:
+    def list_results(
+        self,
+        conn: sqlite3.Connection,
+        session_id: str,
+        *,
+        order_by: Literal["updated", "created"] = "updated",
+    ) -> list[ResultRecord]:
+        order_col = "r.created_at" if order_by == "created" else "r.updated_at"
         rows = conn.execute(
-            """
-            SELECT id, app_id, liked, updated_at
-            FROM results
-            WHERE session_id = ?
-            ORDER BY updated_at ASC, id ASC
+            f"""
+            SELECT r.id, r.session_id, r.app_id, r.liked, r.played_seconds, r.note,
+                   s.mode, i.position, r.created_at, r.updated_at
+            FROM results r
+            JOIN sessions s ON s.session_id = r.session_id
+            JOIN impressions i ON i.session_id = r.session_id AND i.app_id = r.app_id
+            WHERE r.session_id = ?
+            ORDER BY {order_col} ASC, r.id ASC
             """,
             (session_id,),
         ).fetchall()
-        return [
-            ResultRecord(
-                id=int(r["id"]),
-                app_id=int(r["app_id"]),
-                liked=bool(r["liked"]),
-                updated_at=r["updated_at"],
+        return [self._row_to_result(r) for r in rows]
+
+    def upsert_result(
+        self,
+        conn: sqlite3.Connection,
+        session_id: str,
+        app_id: int,
+        liked: bool,
+        played_seconds: int | None,
+        note: str | None,
+    ) -> ResultRecord:
+        now = utc_now()
+        conn.execute(
+            """
+            INSERT INTO results (session_id, app_id, liked, played_seconds, note, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (session_id, app_id) DO UPDATE SET
+                liked = excluded.liked,
+                played_seconds = excluded.played_seconds,
+                note = excluded.note,
+                updated_at = excluded.updated_at
+            """,
+            (session_id, app_id, int(liked), played_seconds, note, now, now),
+        )
+        row = conn.execute(
+            """
+            SELECT r.id, r.session_id, r.app_id, r.liked, r.played_seconds, r.note,
+                   s.mode, i.position, r.created_at, r.updated_at
+            FROM results r
+            JOIN sessions s ON s.session_id = r.session_id
+            JOIN impressions i ON i.session_id = r.session_id AND i.app_id = r.app_id
+            WHERE r.session_id = ? AND r.app_id = ?
+            """,
+            (session_id, app_id),
+        ).fetchone()
+        return self._row_to_result(row)
+
+    @staticmethod
+    def _row_to_result(row: sqlite3.Row) -> ResultRecord:
+        return ResultRecord(
+            id=int(row["id"]),
+            session_id=row["session_id"],
+            app_id=int(row["app_id"]),
+            liked=bool(row["liked"]),
+            played_seconds=row["played_seconds"],
+            note=row["note"],
+            mode=row["mode"],
+            position=int(row["position"]),
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    def live_stats(self, conn: sqlite3.Connection) -> list[ModeStatsRecord]:
+        """Сводка живого теста по режимам (только сессии со случайным режимом)."""
+        out: list[ModeStatsRecord] = []
+        for mode in ("personal", "base"):
+            sessions = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM sessions WHERE mode = ? AND manual_mode = 0",
+                    (mode,),
+                ).fetchone()[0]
             )
+            cards = int(
+                conn.execute(
+                    """
+                    SELECT COUNT(*)
+                    FROM impressions i
+                    JOIN sessions s ON s.session_id = i.session_id
+                    WHERE s.mode = ? AND s.manual_mode = 0
+                    """,
+                    (mode,),
+                ).fetchone()[0]
+            )
+            ans_row = conn.execute(
+                """
+                SELECT COUNT(*) AS total,
+                       COALESCE(SUM(CASE WHEN a.answer = 'interesting' THEN 1 ELSE 0 END), 0) AS interesting
+                FROM answers a
+                JOIN sessions s ON s.session_id = a.session_id
+                WHERE s.mode = ? AND s.manual_mode = 0
+                """,
+                (mode,),
+            ).fetchone()
+            total_answers = int(ans_row["total"])
+            interesting_share = round(int(ans_row["interesting"]) / total_answers, 4) if total_answers else 0.0
+
+            res_rows = conn.execute(
+                """
+                SELECT r.liked, r.played_seconds
+                FROM results r
+                JOIN sessions s ON s.session_id = r.session_id
+                WHERE s.mode = ? AND s.manual_mode = 0
+                """,
+                (mode,),
+            ).fetchall()
+            total_results = len(res_rows)
+            liked_count = sum(1 for r in res_rows if r["liked"])
+            liked_share = round(liked_count / total_results, 4) if total_results else 0.0
+            seconds = [int(r["played_seconds"]) for r in res_rows if r["played_seconds"] is not None]
+            median_seconds = float(statistics.median(seconds)) if seconds else None
+
+            out.append(
+                ModeStatsRecord(
+                    mode=mode,
+                    sessions=sessions,
+                    cards=cards,
+                    interesting_share=interesting_share,
+                    results=total_results,
+                    liked_share=liked_share,
+                    median_played_seconds=median_seconds,
+                )
+            )
+        return out
+
+    def export_results(self, conn: sqlite3.Connection) -> list[dict[str, object]]:
+        """Обезличенная выгрузка результатов игр для анализа (без свободного текста note)."""
+        rows = conn.execute(
+            """
+            SELECT r.id AS result_id,
+                   r.session_id,
+                   s.mode,
+                   s.manual_mode,
+                   s.genres_json,
+                   i.position,
+                   r.app_id,
+                   a.answer,
+                   r.liked,
+                   r.played_seconds,
+                   r.created_at,
+                   r.updated_at
+            FROM results r
+            JOIN sessions s ON s.session_id = r.session_id
+            JOIN impressions i ON i.session_id = r.session_id AND i.app_id = r.app_id
+            LEFT JOIN answers a ON a.session_id = r.session_id AND a.app_id = r.app_id
+            ORDER BY r.created_at ASC, r.id ASC
+            """
+        ).fetchall()
+        return [
+            {
+                "result_id": int(r["result_id"]),
+                "session_id": r["session_id"],
+                "mode": r["mode"],
+                "manual_mode": int(r["manual_mode"]),
+                "genres": ";".join(json.loads(r["genres_json"])),
+                "position": int(r["position"]),
+                "app_id": int(r["app_id"]),
+                "answer": r["answer"] or "",
+                "liked": int(r["liked"]),
+                "played_seconds": "" if r["played_seconds"] is None else int(r["played_seconds"]),
+                "created_at": r["created_at"],
+                "updated_at": r["updated_at"],
+            }
             for r in rows
         ]
+
+    def backup_to(self, dest: Path | str) -> None:
+        """Онлайн-бэкап SQLite (безопасен при активном WAL)."""
+        dest_path = Path(dest)
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._lock:
+            dst = sqlite3.connect(str(dest_path))
+            try:
+                self._conn.backup(dst)
+            finally:
+                dst.close()
