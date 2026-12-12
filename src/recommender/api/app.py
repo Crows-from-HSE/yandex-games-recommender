@@ -213,7 +213,7 @@ def _next_card_in_tx(
     shown_ids = [imp.app_id for imp in impressions]
     liked_ids, disliked_ids = effective_signals(answers, results)
     answered_ids = {a.app_id for a in answers} | {r.app_id for r in results}
-    if impressions and impressions[-1].app_id not in answered_ids:
+    if impressions and impressions[-1].app_id not in answered_ids and impressions[-1].app_id in rec.row:
         last = impressions[-1]
         profile = _profile_schema(rec, session, liked_ids, disliked_ids, shown_ids)
         kwargs: dict[str, object] = {
@@ -463,6 +463,7 @@ def create_app(
                 result=result_by_app.get(imp.app_id),
             )
             for imp in impressions
+            if imp.app_id in rec.row
         ]
         liked_ids, _ = effective_signals(answers, results)
         liked_cards = [_card_from_recommender(rec, app_id) for app_id in liked_ids if app_id in rec.row]

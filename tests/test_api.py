@@ -716,3 +716,39 @@ def test_game_map_etag_and_304(api_client, rec, validate_response):
     assert len(r_sample.json()["points"]) == len(rec.games)
 
     assert api_client.get("/api/map?sample=50").status_code == 422
+
+
+def test_session_survives_model_catalog_change(rec, tmp_path: Path):
+    """После обновления модели сессия в SQLite восстанавливается, даже если часть игр пропала из каталога."""
+    from recommender.model import Recommender
+
+    db_path = tmp_path / "swap.sqlite3"
+    settings = Settings(artifacts_dir=tmp_path / "artifacts", db_path=db_path, frontend_dist=tmp_path / "no-dist")
+
+    with TestClient(create_app(settings, recommender=rec)) as client1:
+        sid = client1.post("/api/sessions", json={"genres": ["race"], "mode": "personal"}).json()["session_id"]
+        c1 = client1.post(f"/api/sessions/{sid}/next").json()["card"]["app_id"]
+        c2 = client1.post(
+            f"/api/sessions/{sid}/answers",
+            json={"app_id": c1, "answer": "interesting", "next": True},
+        ).json()["next"]["card"]["app_id"]
+
+    # Собираем уменьшенную модель без c1 и c2 (c2 оставалась без ответа)
+    keep = [i for i, g in enumerate(rec.games) if g["app_id"] not in (c1, c2)]
+    shrunk = Recommender(
+        [rec.games[i] for i in keep],
+        rec.vectors[keep],
+        rec.pop[keep],
+        rec.genres,
+        rec.meta,
+    )
+
+    with TestClient(create_app(settings, recommender=shrunk)) as client2:
+        state = client2.get(f"/api/sessions/{sid}")
+        assert state.status_code == 200
+        assert state.json()["shown"] == []
+        assert state.json()["liked"] == []
+
+        nxt = client2.post(f"/api/sessions/{sid}/next")
+        assert nxt.status_code == 200
+        assert nxt.json()["card"]["app_id"] not in (c1, c2)
