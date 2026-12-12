@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
@@ -276,6 +277,16 @@ def _model_version(rec: Recommender) -> str:
     return str(rec.meta.get("built_at") or f"v{rec.meta.get('version', ARTIFACT_VERSION)}")
 
 
+def _map_tag(rec: Recommender) -> str:
+    """Версия карты для ETag: дата сборки и отпечаток самой карты. За один день модель могут собрать
+    несколько раз, и у новой сборки другие координаты — по одной дате браузер отдал бы старую карту."""
+    digest = hashlib.sha1(str(len(rec.games)).encode())
+    if rec.map_components is not None:
+        digest.update(rec.map_mean.tobytes())
+        digest.update(rec.map_components.tobytes())
+    return f"{_model_version(rec)}-{digest.hexdigest()[:12]}"
+
+
 def _format_validation_message(exc: RequestValidationError) -> str:
     parts = []
     for err in exc.errors():
@@ -351,6 +362,7 @@ def create_app(
             recommender if recommender is not None else Recommender.load(active_settings.artifacts_dir)
         )
         app.state.full_map = None
+        app.state.map_tag = None
         owns_db = db is None
         app.state.db = db if db is not None else Database(active_settings.db_path)
         try:
@@ -410,7 +422,9 @@ def create_app(
     ) -> GameMapSchema | Response:
         rec: Recommender = app.state.recommender
         version = _model_version(rec)
-        etag = f'"{version}"' if sample is None else f'"{version}-s{sample}"'
+        if app.state.map_tag is None:
+            app.state.map_tag = _map_tag(rec)
+        etag = f'"{app.state.map_tag}"' if sample is None else f'"{app.state.map_tag}-s{sample}"'
         headers = {"ETag": etag, "Cache-Control": "public, max-age=3600"}
         if _etag_matches(request.headers.get("if-none-match"), etag):
             return Response(status_code=304, headers=headers)

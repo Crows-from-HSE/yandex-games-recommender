@@ -693,6 +693,22 @@ def test_explanations_snapshot_persists_and_base_mode(rec, tmp_path: Path, valid
         assert client2.get(f"/api/sessions/{sid}/explanations/{app1}").json() == expl1
 
 
+def test_game_map_etag_changes_with_map_same_day(rec, tmp_path: Path):
+    """Две сборки за один день (одинаковый built_at) с разной картой — разные ETag."""
+    import copy
+
+    other = copy.copy(rec)
+    other.map_components = rec.map_components[::-1].copy()
+    tags = []
+    for model in (rec, other):
+        db_path = tmp_path / f"{id(model)}.sqlite3"
+        settings = Settings(artifacts_dir=tmp_path / "artifacts", db_path=db_path, frontend_dist=tmp_path / "x")
+        with TestClient(create_app(settings, recommender=model)) as client:
+            tags.append(client.get("/api/map").headers["etag"])
+    assert other.meta["built_at"] == rec.meta["built_at"]
+    assert tags[0] != tags[1]
+
+
 def test_game_map_etag_and_304(api_client, rec, validate_response):
     r1 = api_client.get("/api/map")
     assert r1.status_code == 200
