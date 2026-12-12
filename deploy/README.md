@@ -6,7 +6,7 @@ CD ([.github/workflows/cd.yml](../.github/workflows/cd.yml)) после кажд
 
 ## 1. Подготовка сервера с нуля
 
-Требования: 1 vCPU / 2 ГБ RAM (модель в памяти ~100 МБ), Ubuntu 24.04 или Debian 12, A/AAAA-запись домена на IP сервера, открытые порты `80` и `443`.
+Требования: 1–2 vCPU / 2 ГБ RAM (API с полной моделью занимает ~1 ГБ памяти), Ubuntu 24.04 или Debian 12, A/AAAA-запись домена на IP сервера, открытые порты `80` и `443`.
 
 ```bash
 # Установка Docker Engine и Compose plugin (root)
@@ -54,14 +54,15 @@ echo "<GHCR_READ_PAT>" | docker login ghcr.io -u <github-user> --password-stdin
 
 ## 3. Выкладка и обновление модели
 
-Модель и образ обновляются независимо. Сборка и публикация релиза модели (на машине с датасетом):
+Модель и образ обновляются независимо. Подробности сборки и публикации — в [docs/model-release.md](../docs/model-release.md). На машине с датасетом:
 
 ```bash
-uv run python -m recommender sequence
-uv run python -m recommender build --ranker --sequence artifacts/sasrec.npz
-tar -czf artifacts-model-YYYY-MM-DD.tar.gz -C artifacts .
-gh release create model-YYYY-MM-DD artifacts-model-YYYY-MM-DD.tar.gz --title "Model YYYY-MM-DD"
+uv run python -m recommender sequence --out data/eval/cache/sasrec.npz
+uv run python -m recommender build --out data/release/model --ranker --sequence data/eval/cache/sasrec.npz
+scripts/model_release.sh publish data/release/model
 ```
+
+`model_release.sh publish` упаковывает артефакты в `model-YYYY-MM-DD.tar.gz`, считает `.sha256` и создаёт GitHub Release `model-YYYY-MM-DD`.
 
 Загрузка модели на стенд и перезапуск `api` одной командой (от пользователя `deploy` на сервере):
 
@@ -73,7 +74,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Скрипт выведет ответ `/health` с версией артефактов, датой сборки и числом игр.
+Скрипт скачивает архив, сверяет `.sha256` (при битом архиве старая модель остаётся), обновляет том `artifacts`, перезапускает `api` и выводит `/health` (`artifacts_version`, `built_at`, `ranker: true`, `sequence: true`).
 
 ## 4. Проверка работы и обложек
 
