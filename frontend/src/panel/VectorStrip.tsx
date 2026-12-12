@@ -30,8 +30,8 @@ export function VectorStrip({ vector }: { vector: Vector }) {
         </span>
       </div>
 
-      <Strip values={vector.content} scale={scale} label={`описание, жанры, теги · ${vector.content.length}`} />
-      <Strip values={vector.cf} scale={scale} label={`истории игроков · ${vector.cf.length}`} />
+      <Strip values={vector.content} scale={scale} label={`Контент (описание, жанры, теги) · ${vector.content.length} осей`} />
+      <Strip values={vector.cf} scale={scale} label={`Поведение (истории игроков) · ${vector.cf.length} осей`} />
 
       <div className="vector__metrics">
         <div>
@@ -55,6 +55,7 @@ function Strip({ values, scale, label }: { values: number[]; scale: number; labe
   const ref = useRef<HTMLCanvasElement>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [themeTick, setThemeTick] = useState(0)
+  const [cssWidth, setCssWidth] = useState(480)
 
   const min = useMemo(() => (values.length ? Math.min(...values) : 0), [values])
   const max = useMemo(() => (values.length ? Math.max(...values) : 0), [values])
@@ -67,14 +68,26 @@ function Strip({ values, scale, label }: { values: number[]; scale: number; labe
 
   useEffect(() => {
     const canvas = ref.current
+    if (!canvas) return
+    const observer = new ResizeObserver(([entry]) => {
+      const w = Math.round(entry.contentRect.width)
+      if (w > 0) setCssWidth(w)
+    })
+    observer.observe(canvas)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const canvas = ref.current
     if (!canvas || values.length === 0) return
-    const width = values.length * 2
+    const dpr = window.devicePixelRatio || 1
     const height = 48
-    const mid = Math.floor(height / 2)
-    canvas.width = width
-    canvas.height = height
+    const mid = height / 2
+    canvas.width = Math.round(cssWidth * dpr)
+    canvas.height = Math.round(height * dpr)
     const ctx = canvas.getContext('2d')
     if (!ctx) return
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
     const styles = getComputedStyle(document.documentElement)
     const upColor = styles.getPropertyValue('--yes').trim()
@@ -82,23 +95,28 @@ function Strip({ values, scale, label }: { values: number[]; scale: number; labe
     const lineColor = styles.getPropertyValue('--control-border').trim()
     const accentColor = styles.getPropertyValue('--accent').trim()
 
-    ctx.clearRect(0, 0, width, height)
+    ctx.clearRect(0, 0, cssWidth, height)
     ctx.fillStyle = lineColor
     ctx.globalAlpha = 0.45
-    ctx.fillRect(0, mid, width, 1)
+    ctx.fillRect(0, mid, cssWidth, 1)
     ctx.globalAlpha = 1
+
+    const slot = cssWidth / values.length
+    const gap = slot >= 3 ? 1 : slot >= 1.6 ? 0.5 : 0
+    const barW = Math.max(0.8, slot - gap)
 
     values.forEach((v, i) => {
       if (v === 0 && hover !== i) return
       const h = Math.max(2, Math.round((Math.abs(v) / scale) * (mid - 3)))
+      const x = i * slot + gap / 2
       ctx.fillStyle = hover === i ? accentColor : v >= 0 ? upColor : downColor
       if (v >= 0) {
-        ctx.fillRect(i * 2, mid - h, 2, h)
+        ctx.fillRect(x, mid - h, barW, h)
       } else {
-        ctx.fillRect(i * 2, mid + 1, 2, h)
+        ctx.fillRect(x, mid + 1, barW, h)
       }
     })
-  }, [values, scale, hover, themeTick])
+  }, [values, scale, hover, themeTick, cssWidth])
 
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
     const canvas = ref.current

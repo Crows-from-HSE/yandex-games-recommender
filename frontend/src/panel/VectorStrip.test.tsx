@@ -14,8 +14,8 @@ describe('VectorStrip', () => {
         }}
       />,
     )
-    expect(screen.getByText(/описание, жанры, теги · 3/)).toBeInTheDocument()
-    expect(screen.getByText(/истории игроков · 2/)).toBeInTheDocument()
+    expect(screen.getByText(/Контент \(описание, жанры, теги\) · 3 осей/)).toBeInTheDocument()
+    expect(screen.getByText(/Поведение \(истории игроков\) · 2 осей/)).toBeInTheDocument()
     expect(screen.getByText(/Баланс сигнала/)).toBeInTheDocument()
     expect(screen.getByText(/Сила профиля \(L2-норма\)/)).toBeInTheDocument()
     expect(screen.getByText('0,75')).toBeInTheDocument()

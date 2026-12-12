@@ -36,6 +36,7 @@ if (typeof HTMLCanvasElement !== 'undefined') {
     fill: vi.fn(),
     stroke: vi.fn(),
     scale: vi.fn(),
+    setTransform: vi.fn(),
     drawImage: vi.fn(),
     fillStyle: '',
     strokeStyle: '',
