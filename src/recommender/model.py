@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from .data import COLLECTIONS
-from .features import Keywords
+from .features import MAP_DIMS, Keywords, map_basis
 from .rerank import Context, Ranker, features
 from .sequence import NumpySequence
 
@@ -246,6 +246,9 @@ class Recommender:
         if (path / MAP_FILE).exists():
             with np.load(path / MAP_FILE) as m:
                 rec.map_mean, rec.map_components = m["mean"], m["components"]
+        if rec.map_components is None or len(rec.map_components) < MAP_DIMS:
+            # артефакты с плоской картой (до #57): та же PCA с тем же зерном, первые две оси совпадают
+            rec.map_mean, rec.map_components = map_basis(rec.vectors)
         if (path / KEYWORDS_FILE).exists():
             with np.load(path / KEYWORDS_FILE) as k:
                 rec.keywords = Keywords([str(w) for w in k["words"]], k["loadings"])

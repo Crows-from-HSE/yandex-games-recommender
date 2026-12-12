@@ -3,7 +3,7 @@ import type { GameMap, Genre, Profile } from '../api/types'
 import type { Stand } from '../stand/useStand'
 import { MODE } from '../ui/labels'
 import { ExplanationView } from './ExplanationView'
-import { GameMapCanvas } from './GameMapCanvas'
+import { GameMap3D } from './GameMap3D'
 import { ProfileView } from './ProfileView'
 import { VectorStrip } from './VectorStrip'
 import './panel.css'
@@ -79,9 +79,12 @@ export function SidePanel({ stand, jury }: Props) {
 
         <section className="side-panel__section">
           <h3>Карта игр</h3>
-          <p className="muted small">Похожие игры лежат рядом. Белая точка — ваш вкус: она сдвигается после каждого ответа.</p>
+          <p className="muted small">
+            Похожие игры лежат рядом. Белая точка — ваш вкус: она сдвигается после каждого ответа. Карту можно вращать
+            мышью или пальцем, двойной клик — исходный вид.
+          </p>
           {map ? (
-            <GameMapCanvas map={map} profile={profile} genres={genres} />
+            <GameMap3D map={map} profile={profile} genres={genres} />
           ) : mapMissing ? (
             <p className="muted small">Сервер пока не отдаёт карту игр.</p>
           ) : (

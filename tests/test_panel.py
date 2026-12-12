@@ -161,6 +161,24 @@ def test_rank_change_after_answer(rec):
     assert card.app_id in RACE_IDS
 
 
+def test_map_is_3d(rec):
+    """#57: карта трёхмерная — у точек, у ответов и у профиля есть z."""
+    assert rec.map_components.shape[0] == 3
+    assert all("z" in p for p in rec.game_map(sample=10))
+    view = rec.profile_view(liked=RACE_IDS[:2], shown=RACE_IDS[:2])
+    assert "z" in view["map"]["profile"] and all("z" in p for p in view["map"]["liked"])
+
+
+def test_flat_map_artifacts_get_third_axis(rec, tmp_path):
+    """Артефакты с плоской картой (до #57) при загрузке получают третью ось; первые две не меняются."""
+    flat = copy.copy(rec)
+    flat.map_components = rec.map_components[:2].copy()
+    flat.save(tmp_path)
+    loaded = Recommender.load(tmp_path)
+    assert loaded.map_components.shape[0] == 3
+    np.testing.assert_allclose(loaded.map_components[:2], rec.map_components[:2], atol=1e-6)
+
+
 def test_artifacts_keep_map_and_keywords(rec, tmp_path):
     rec.save(tmp_path)
     loaded = Recommender.load(tmp_path)

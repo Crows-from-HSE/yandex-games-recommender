@@ -212,6 +212,14 @@ class Database:
             created_at=created_at,
         )
 
+    def delete_all_sessions(self, conn: sqlite3.Connection) -> int:
+        """Обнулить живой тест: все сессии со всеми показами, ответами и результатами."""
+        return conn.execute("DELETE FROM sessions").rowcount
+
+    def delete_session(self, conn: sqlite3.Connection, session_id: str) -> bool:
+        """Полный сброс профиля: сессия, показы, ответы и результаты (каскад по внешним ключам)."""
+        return conn.execute("DELETE FROM sessions WHERE session_id = ?", (session_id,)).rowcount > 0
+
     def get_session(self, conn: sqlite3.Connection, session_id: str) -> SessionRecord | None:
         row = conn.execute(
             """

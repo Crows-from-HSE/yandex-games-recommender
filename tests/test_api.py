@@ -693,6 +693,55 @@ def test_explanations_snapshot_persists_and_base_mode(rec, tmp_path: Path, valid
         assert client2.get(f"/api/sessions/{sid}/explanations/{app1}").json() == expl1
 
 
+def test_delete_session_resets_profile_and_stats(api_client):
+    """Полный сброс профиля: сессия со всеми ответами и результатами пропадает, сводка — без неё."""
+    sid = api_client.post("/api/sessions", json={"genres": ["race"]}).json()["session_id"]
+    card = api_client.post(f"/api/sessions/{sid}/next").json()["card"]
+    nxt = api_client.post(f"/api/sessions/{sid}/answers", json={"app_id": card["app_id"], "answer": "interesting"})
+    second = nxt.json()["next"]["card"]["app_id"]
+    api_client.post(f"/api/sessions/{sid}/results", json={"app_id": second, "liked": True})
+    before = {m["mode"]: m for m in api_client.get("/api/stats").json()["modes"]}
+    assert sum(m["sessions"] for m in before.values()) == 1
+
+    assert api_client.delete(f"/api/sessions/{sid}").status_code == 204
+    assert api_client.get(f"/api/sessions/{sid}").status_code == 404
+    assert api_client.get(f"/api/sessions/{sid}/results").status_code == 404
+    after = api_client.get("/api/stats").json()["modes"]
+    assert all(m["sessions"] == 0 and m["cards"] == 0 and m["results"] == 0 for m in after)
+    again = api_client.delete(f"/api/sessions/{sid}")
+    assert again.status_code == 404 and again.json()["code"] == "not_found"
+
+
+def test_cli_reset_wipes_all_sessions(api_client, tmp_path: Path, capsys):
+    """Админская очистка живого теста: без --yes ничего не удаляет, с --yes — все сессии."""
+    from recommender.api.__main__ import main as cli
+
+    db_path = tmp_path / "reset.sqlite3"
+    db = Database(db_path)
+    with db.transaction() as conn:
+        for i in range(3):
+            db.create_session(conn, f"00000000-0000-4000-8000-00000000000{i}", "personal", False, [])
+    db.close()
+    assert cli(["reset", "--db", str(db_path)]) == 1
+    assert cli(["reset", "--db", str(db_path), "--yes"]) == 0
+    assert "Удалено сессий: 3" in capsys.readouterr().out
+    db = Database(db_path)
+    with db.read() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+    db.close()
+
+
+def test_map_and_profile_points_have_z(api_client):
+    """#57: карта трёхмерная — z не теряется в схемах ответа."""
+    points = api_client.get("/api/map", params={"sample": 100}).json()["points"]
+    assert all("z" in p for p in points)
+    sid = api_client.post("/api/sessions", json={"genres": [], "mode": "personal"}).json()["session_id"]
+    card = api_client.post(f"/api/sessions/{sid}/next").json()["card"]
+    body = api_client.post(f"/api/sessions/{sid}/answers", json={"app_id": card["app_id"], "answer": "interesting"})
+    profile_map = body.json()["profile"]["map"]
+    assert "z" in profile_map["profile"] and "z" in profile_map["liked"][0]
+
+
 def test_game_map_etag_changes_with_map_same_day(rec, tmp_path: Path):
     """Две сборки за один день (одинаковый built_at) с разной картой — разные ETag."""
     import copy

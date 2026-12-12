@@ -454,6 +454,16 @@ def create_app(
             record = database.create_session(conn, session_id, mode, manual_mode, genres)
         return _session_schema(record)
 
+    @app.delete("/api/sessions/{session_id}", status_code=204, tags=["Сессия"])
+    def delete_session(session_id: UUID) -> Response:
+        """Полный сброс профиля: сессия со всеми показами, ответами и результатами; сводка — без неё."""
+        database: Database = app.state.db
+        sid = str(session_id)
+        with database.transaction() as conn:
+            if not database.delete_session(conn, sid):
+                raise ApiError(404, "not_found", f"Сессия {sid} не найдена")
+        return Response(status_code=204)
+
     @app.get("/api/sessions/{session_id}", response_model=SessionStateSchema, tags=["Сессия"])
     def get_session(session_id: UUID) -> SessionStateSchema:
         rec: Recommender = app.state.recommender

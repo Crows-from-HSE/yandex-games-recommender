@@ -97,7 +97,7 @@ paths:
       tags: [Каталог]
       summary: Карта игр — фон для профиля в панели
       description: |
-        Двумерная проекция векторов всех игр (считается при сборке модели, PCA до 2 чисел).
+        Трёхмерная проекция векторов всех игр (PCA до 3 чисел, #57): панель рисует её с поворотом.
         Похожие игры лежат рядом. На этот фон панель кладёт точку профиля и понравившиеся
         игры из `GET /api/sessions/{id}/profile`. Карта одна на версию модели — можно кешировать.
       operationId: getMap
@@ -155,6 +155,20 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SessionState" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Сессия]
+      summary: Полный сброс профиля
+      description: |
+        Удаляет сессию со всеми показами, ответами и результатами игр. Сводка живого теста
+        (`/api/stats`) пересчитывается без неё. Клиент после этого забывает `session_id` и начинает
+        с онбординга. Повторный вызов — 404.
+      operationId: deleteSession
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "204":
+          description: сессия удалена
         "404": { $ref: "#/components/responses/NotFound" }
 
   /api/sessions/{session_id}/next:
@@ -424,6 +438,7 @@ components:
               app_id: { type: integer }
               x: { type: number }
               y: { type: number }
+              z: { type: number, description: "третья ось; нет — карта плоская" }
               genre: { type: string, description: "главный жанр — для цвета точки" }
 
     SessionCreate:
@@ -578,6 +593,7 @@ components:
               properties:
                 x: { type: number }
                 y: { type: number }
+                z: { type: number }
             liked:
               type: array
               items: { $ref: "#/components/schemas/MapPoint" }
@@ -611,6 +627,7 @@ components:
         title: { type: string }
         x: { type: number }
         y: { type: number }
+        z: { type: number, description: "третья ось 3D-карты" }
 
     SimilarGame:
       type: object

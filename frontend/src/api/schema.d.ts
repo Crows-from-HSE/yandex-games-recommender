@@ -67,7 +67,7 @@ export interface paths {
         };
         /**
          * Карта игр — фон для профиля в панели
-         * @description Двумерная проекция векторов всех игр (считается при сборке модели, PCA до 2 чисел).
+         * @description Трёхмерная проекция векторов всех игр (PCA до 3 чисел, #57): панель рисует её с поворотом.
          *     Похожие игры лежат рядом. На этот фон панель кладёт точку профиля и понравившиеся
          *     игры из `GET /api/sessions/{id}/profile`. Карта одна на версию модели — можно кешировать.
          */
@@ -117,7 +117,13 @@ export interface paths {
         get: operations["getSession"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Полный сброс профиля
+         * @description Удаляет сессию со всеми показами, ответами и результатами игр. Сводка живого теста
+         *     (`/api/stats`) пересчитывается без неё. Клиент после этого забывает `session_id` и начинает
+         *     с онбординга. Повторный вызов — 404.
+         */
+        delete: operations["deleteSession"];
         options?: never;
         head?: never;
         patch?: never;
@@ -346,6 +352,8 @@ export interface components {
                 app_id: number;
                 x: number;
                 y: number;
+                /** @description третья ось; нет — карта плоская */
+                z?: number;
                 /** @description главный жанр — для цвета точки */
                 genre?: string;
             }[];
@@ -481,6 +489,7 @@ export interface components {
                 profile: {
                     x?: number;
                     y?: number;
+                    z?: number;
                 } | null;
                 liked: components["schemas"]["MapPoint"][];
                 disliked: components["schemas"]["MapPoint"][];
@@ -499,6 +508,8 @@ export interface components {
             title: string;
             x: number;
             y: number;
+            /** @description третья ось 3D-карты */
+            z?: number;
         };
         SimilarGame: {
             /** @example 272081 */
@@ -826,6 +837,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SessionState"];
                 };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description сессия удалена */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: components["responses"]["NotFound"];
         };
