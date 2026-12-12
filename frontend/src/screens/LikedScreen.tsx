@@ -21,7 +21,8 @@ export function LikedScreen({ stand }: Props) {
   useEffect(() => {
     if (!api || !session) return
     let alive = true
-    Promise.all([api.sessionState(session.session_id), api.results(session.session_id)])
+    // GET /results появится в бэкенде с #37 — без него экран всё равно работает
+    Promise.all([api.sessionState(session.session_id), api.results(session.session_id).catch((): PlayResult[] => [])])
       .then(([s, r]) => {
         if (!alive) return
         setState(s)

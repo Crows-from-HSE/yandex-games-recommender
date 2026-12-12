@@ -141,12 +141,18 @@ export function useStand() {
       if (!api || !session) return false
       let ok = false
       const task = async () => {
-        const created = await api.result(session.session_id, {
-          app_id: appId,
-          liked,
-          played_seconds: Math.min(Math.max(Math.round(playedSeconds), 0), 86400),
-        })
-        setProfile(created.profile)
+        try {
+          const created = await api.result(session.session_id, {
+            app_id: appId,
+            liked,
+            played_seconds: Math.min(Math.max(Math.round(playedSeconds), 0), 86400),
+          })
+          setProfile(created.profile)
+        } catch (e) {
+          // 404/405 — бэкенд ещё без POST /results (#37): для текущей карточки ответ всё равно запишем
+          const missing = e instanceof ApiError && (e.status === 404 || e.status === 405)
+          if (!missing || current?.card.app_id !== appId) throw e
+        }
         if (current?.card.app_id === appId) {
           const result = await api.answer(session.session_id, {
             app_id: appId,

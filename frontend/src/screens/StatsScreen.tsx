@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Api } from '../api/client'
+import { ApiError, type Api } from '../api/client'
 import type { Health, Stats } from '../api/types'
 import { MODE, formatDuration, formatNumber, formatPercent } from '../ui/labels'
 import './screens.css'
@@ -9,23 +9,38 @@ export function StatsScreen({ api }: { api: Api }) {
   const [stats, setStats] = useState<Stats | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
   const [failed, setFailed] = useState(false)
+  const [missing, setMissing] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let alive = true
-    Promise.all([api.stats(), api.health()])
-      .then(([s, h]) => {
+    api.health().then((h) => alive && setHealth(h), () => undefined)
+    api
+      .stats()
+      .then((s) => {
         if (!alive) return
         setStats(s)
-        setHealth(h)
         setFailed(false)
       })
-      .catch(() => alive && setFailed(true))
+      .catch((e: unknown) => {
+        if (!alive) return
+        // 404 — бэкенд ещё без /api/stats (#37), это не сбой сети
+        if (e instanceof ApiError && e.status === 404) setMissing(true)
+        else setFailed(true)
+      })
     return () => {
       alive = false
     }
   }, [api, attempt])
 
+  if (missing) {
+    return (
+      <section className="stats">
+        <h1>Живой тест</h1>
+        <p className="muted">Сервер пока не отдаёт сводку живого теста — она появится вместе с /api/stats.</p>
+      </section>
+    )
+  }
   if (failed) {
     return (
       <div className="notice" role="alert">
