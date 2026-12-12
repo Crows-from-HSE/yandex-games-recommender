@@ -105,11 +105,8 @@ def test_create_session_modes_and_validation(api_client, validate_response):
     s_auto = r.json()
     validate_response("/api/sessions", "post", 201, s_auto)
     assert s_auto["manual_mode"] is False
-    assert s_auto["mode"] in ("personal", "base")
+    assert s_auto["mode"] == "personal"  # по умолчанию — наша модель
     assert s_auto["genres"] == []
-
-    modes = {api_client.post("/api/sessions", json={}).json()["mode"] for _ in range(40)}
-    assert modes == {"personal", "base"}
 
     for bad_payload in (
         {"genres": ["nonexistent_genre"]},
@@ -119,6 +116,30 @@ def test_create_session_modes_and_validation(api_client, validate_response):
         r = api_client.post("/api/sessions", json=bad_payload)
         assert r.status_code == 422
         validate_response("/api/sessions", "post", 422, r.json())
+
+
+def test_session_mode_setting(rec, tmp_path: Path):
+    """SESSION_MODE: random — живой тест 50/50, base — популярное; mode в запросе всегда главнее."""
+    for setting, expected in (("random", {"personal", "base"}), ("base", {"base"})):
+        settings = Settings(
+            artifacts_dir=tmp_path / "artifacts",
+            db_path=tmp_path / f"{setting}.sqlite3",
+            frontend_dist=tmp_path / "x",
+            session_mode=setting,
+        )
+        with TestClient(create_app(settings, recommender=rec)) as client:
+            modes = {client.post("/api/sessions", json={}).json()["mode"] for _ in range(40)}
+            assert modes == expected
+            manual = client.post("/api/sessions", json={"mode": "personal"}).json()
+            assert manual["mode"] == "personal" and manual["manual_mode"] is True
+
+
+def test_session_mode_env_is_checked(monkeypatch):
+    monkeypatch.setenv("SESSION_MODE", "Random")
+    assert Settings.from_env().session_mode == "random"
+    monkeypatch.setenv("SESSION_MODE", "half")
+    with pytest.raises(ValueError):
+        Settings.from_env()
 
 
 def test_next_idempotent_without_answer_and_session_flow(api_client, validate_response):
@@ -482,6 +503,7 @@ def test_live_stats_excludes_manual_sessions(rec, tmp_path: Path, monkeypatch, v
         artifacts_dir=tmp_path / "artifacts",
         db_path=tmp_path / "stats.sqlite3",
         frontend_dist=tmp_path / "no-dist",
+        session_mode="random",  # живой тест: режим выбирает сервер
     )
     choices = iter(["personal", "base"])
     monkeypatch.setattr(secrets, "choice", lambda _seq: next(choices))

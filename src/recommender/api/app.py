@@ -446,7 +446,11 @@ def create_app(
         genres = list(dict.fromkeys(payload.genres))
 
         manual_mode = payload.mode is not None
-        mode = payload.mode if payload.mode is not None else secrets.choice(("personal", "base"))
+        default = app.state.settings.session_mode
+        if payload.mode is not None:
+            mode = payload.mode
+        else:
+            mode = secrets.choice(("personal", "base")) if default == "random" else default
         session_id = str(uuid4())
 
         database: Database = app.state.db

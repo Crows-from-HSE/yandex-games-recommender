@@ -54,9 +54,11 @@ export function SidePanel({ stand, jury }: Props) {
         <header className="side-panel__header">
           <h2>Как модель видит вас</h2>
           {session && (
-            <span className={session.mode === 'personal' ? 'pill pill--accent' : 'pill pill--warn'} title={session.manual_mode ? 'режим выбран вручную' : 'режим назначен случайно — живой тест'}>
+            <span
+              className={session.mode === 'personal' ? 'pill pill--accent' : 'pill pill--warn'}
+              title={session.manual_mode ? 'режим выбран вручную в меню' : 'режим по умолчанию'}
+            >
               {MODE[session.mode]}
-              {session.manual_mode ? '' : ' · случайно'}
             </span>
           )}
         </header>

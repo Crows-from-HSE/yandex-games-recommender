@@ -101,6 +101,14 @@ cd frontend && bun install && bun run dev                   # http://localhost:5
 
 Обнулить весь живой тест (например, после проверок): `uv run python -m recommender.api reset --yes`.
 
+**Режим новых сессий** задаёт сервер (`SESSION_MODE`). По умолчанию `personal` — наша модель: жюри проверяет, что выдача меняется от ответов. `random` включает живой тест 50/50 «наша модель против популярного», `base` — только популярное. Переключатель в меню «⋯» создаёт сессию с выбранным режимом.
+
+**Итоговая версия локально, с VPN.** Продакшен-сборка с обложками через прокси мимо VPN:
+
+```bash
+cd frontend && VITE_COVER_PROXY=1 bun run build && DIRECT_INTERFACE=en0 bun x vite preview   # http://localhost:4173
+```
+
 ```bash
 cd frontend && bun install
 bun run dev        # http://localhost:5173

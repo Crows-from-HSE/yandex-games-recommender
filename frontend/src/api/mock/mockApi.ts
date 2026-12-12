@@ -447,10 +447,16 @@ function readResult(body: unknown) {
   return { app_id, liked, played_seconds: (played_seconds as number | undefined) ?? null, note: (note as string | undefined) ?? null }
 }
 
-/** fetch, который отвечает как бэкенд стенда. `storage: 'memory'` — для тестов. */
-export function createMockFetch(options: { storage?: 'browser' | 'memory'; random?: () => number } = {}) {
+/**
+ * fetch, который отвечает как бэкенд стенда. `storage: 'memory'` — для тестов.
+ * sessionMode — как SESSION_MODE у сервера: режим сессии, если клиент его не передал (по умолчанию personal).
+ */
+export function createMockFetch(
+  options: { storage?: 'browser' | 'memory'; random?: () => number; sessionMode?: Mode | 'random' } = {},
+) {
   const storage = options.storage === 'memory' ? memoryStorage() : browserStorage
   const random = options.random ?? Math.random
+  const sessionMode = options.sessionMode ?? 'personal'
   const db: Db = storage.load() ?? { sessions: {}, resultId: 0 }
 
   const getSession = (id: string) => {
@@ -490,7 +496,7 @@ export function createMockFetch(options: { storage?: 'browser' | 'memory'; rando
       const id = crypto.randomUUID()
       db.sessions[id] = {
         session_id: id,
-        mode: mode ?? (random() < 0.5 ? 'personal' : 'base'),
+        mode: mode ?? (sessionMode === 'random' ? (random() < 0.5 ? 'personal' : 'base') : sessionMode),
         manual_mode: mode !== undefined,
         genres,
         created_at: new Date().toISOString(),

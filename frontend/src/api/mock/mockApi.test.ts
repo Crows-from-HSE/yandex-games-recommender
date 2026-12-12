@@ -54,7 +54,7 @@ describe('мок по контракту', () => {
   it('сессия: жанры → карточки → ответы → результат → понравившиеся', async () => {
     const session = await api.createSession(['race', 'puzzles'])
     expectSchema('Session', session)
-    expect(session.mode).toBe('personal') // random() = 0.1 → personal
+    expect(session.mode).toBe('personal') // по умолчанию — наша модель
     expect(session.manual_mode).toBe(false)
 
     const first = await api.next(session.session_id)
