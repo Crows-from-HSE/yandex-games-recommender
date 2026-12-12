@@ -6,11 +6,6 @@
   gap: 8px;
 }
 
-.why__hint {
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .basis {
   flex-shrink: 0;
   padding: 3px 10px;
@@ -33,9 +28,7 @@
 }
 
 .basis--popular {
-  background: var(--basis-popular-bg);
-  color: var(--basis-popular-text);
-  border: 1px solid var(--basis-popular-border);
+  background: var(--basis-popular);
 }
 
 .basis--quality {

@@ -107,7 +107,6 @@ function Feed({ stand, jury }: { stand: Stand; jury: boolean }) {
   } else {
     main = (
       <CardView
-        key={current.card.app_id}
         card={current.card}
         position={current.position}
         busy={stand.busy}

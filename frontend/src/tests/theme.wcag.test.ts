@@ -93,8 +93,8 @@ describe('WCAG 2.0 AA contrast & ::selection', () => {
           ['basis-text on basis-history', '--basis-text', '--basis-history'],
           ['basis-text on basis-preferences', '--basis-text', '--basis-preferences'],
           ['basis-text on basis-genres', '--basis-text', '--basis-genres'],
+          ['basis-text on basis-popular', '--basis-text', '--basis-popular'],
           ['basis-text on basis-quality', '--basis-text', '--basis-quality'],
-          ['basis-popular-text on basis-popular-bg', '--basis-popular-text', '--basis-popular-bg'],
           ['game-overlay-text on game-stage-bg', '--game-overlay-text', '--game-stage-bg'],
           ['game-overlay-link on game-stage-bg', '--game-overlay-link', '--game-stage-bg'],
         ]

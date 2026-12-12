@@ -17,9 +17,10 @@ const SWIPE_PX = 90
 
 /** Карточка игры: «Неинтересно» / «Играть» / «Интересно», клавиши ← и →, свайп на телефоне. */
 export function CardView({ card, position, busy, onAnswer, onPlay }: Props) {
-  const [expanded, setExpanded] = useState(false)
+  const [expandedAppId, setExpandedAppId] = useState<number | null>(null)
   const [drag, setDrag] = useState(0)
   const start = useRef<{ x: number; id: number } | null>(null)
+  const expanded = expandedAppId === card.app_id
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -62,7 +63,7 @@ export function CardView({ card, position, busy, onAnswer, onPlay }: Props) {
       aria-busy={busy}
     >
       <div className="game-card-view__cover">
-        <Cover src={card.image} alt="" />
+        <Cover src={card.image} alt="" eager />
         <span className="game-card-view__position">Карточка {position}</span>
       </div>
 
@@ -84,7 +85,11 @@ export function CardView({ card, position, busy, onAnswer, onPlay }: Props) {
         {card.description && (
           <>
             <p className={expanded ? 'game-card-view__text' : 'game-card-view__text game-card-view__text--clamped'}>{card.description}</p>
-            <button type="button" className="link-button" onClick={() => setExpanded((x) => !x)}>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => setExpandedAppId((id) => (id === card.app_id ? null : card.app_id))}
+            >
               {expanded ? 'Свернуть' : 'Читать полностью'}
             </button>
           </>

@@ -21,7 +21,6 @@ export function ExplanationView({ explanation, cardFor, compact = false }: Props
         <span className={`basis basis--${explanation.basis}`} title={basis.hint}>
           {basis.label}
         </span>
-        <span className="why__hint">{basis.hint}</span>
       </div>
       <p className="why__summary">{explanation.summary}</p>
 

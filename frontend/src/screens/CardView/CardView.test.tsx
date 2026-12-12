@@ -41,4 +41,24 @@ describe('CardView', () => {
 
     await expectNoA11yViolations(container)
   })
+
+  it('updates card in place without remounting and resets expanded description', () => {
+    const onAnswer = vi.fn()
+    const onPlay = vi.fn()
+    const { container, rerender } = render(
+      <CardView card={CARD} position={1} busy={false} onAnswer={onAnswer} onPlay={onPlay} />,
+    )
+
+    const articleBefore = container.querySelector('article')
+    fireEvent.click(screen.getByRole('button', { name: 'Читать полностью' }))
+    expect(screen.getByRole('button', { name: 'Свернуть' })).toBeInTheDocument()
+
+    const nextCard: Card = { ...CARD, app_id: 999, title: 'Следующая игра' }
+    rerender(<CardView card={nextCard} position={2} busy={false} onAnswer={onAnswer} onPlay={onPlay} />)
+
+    const articleAfter = container.querySelector('article')
+    expect(articleAfter).toBe(articleBefore)
+    expect(screen.getByRole('heading', { name: 'Следующая игра' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Читать полностью' })).toBeInTheDocument()
+  })
 })

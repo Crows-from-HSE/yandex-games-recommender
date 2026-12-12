@@ -4,7 +4,7 @@ import { expectNoA11yViolations } from '../tests/testA11y'
 import { VectorStrip } from './VectorStrip'
 
 describe('VectorStrip', () => {
-  it('renders content and cf strips with vector norm', async () => {
+  it('renders bipolar strips, signal balance, and L2 norm', async () => {
     const { container } = render(
       <VectorStrip
         vector={{
@@ -16,7 +16,9 @@ describe('VectorStrip', () => {
     )
     expect(screen.getByText(/описание, жанры, теги · 3/)).toBeInTheDocument()
     expect(screen.getByText(/истории игроков · 2/)).toBeInTheDocument()
-    expect(screen.getByText(/Норма вектора:/)).toBeInTheDocument()
+    expect(screen.getByText(/Баланс сигнала/)).toBeInTheDocument()
+    expect(screen.getByText(/Сила профиля \(L2-норма\)/)).toBeInTheDocument()
+    expect(screen.getByText('0,75')).toBeInTheDocument()
     await expectNoA11yViolations(container)
   })
 })
