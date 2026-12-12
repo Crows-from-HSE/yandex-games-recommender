@@ -70,6 +70,9 @@ describe('мок по контракту', () => {
     expect(answered.profile.liked_count).toBe(1)
     expect(answered.next?.position).toBe(2)
     expect(answered.next?.card?.app_id).not.toBe(first.card?.app_id)
+    expect(first.explanation?.rank_change).toBeNull() // первая карточка — сравнивать не с чем
+    expect(answered.next?.explanation?.rank_change?.answer).toMatchObject({ app_id: first.card!.app_id, answer: 'interesting' })
+    expect(answered.next?.explanation?.rank_change?.after).toBe(1)
 
     const second = answered.next!.card!
     const created = await api.result(session.session_id, { app_id: second.app_id, liked: true, played_seconds: 240 })

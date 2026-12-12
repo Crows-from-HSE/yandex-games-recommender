@@ -343,6 +343,25 @@ function explain(s: MockSession, ranked: Scored[], position: number): Explanatio
   }
 }
 
+/** Место игры в выдаче до последнего ответа — та же «модель» без него (как rank_change у сервера). */
+function rankChange(s: MockSession, appId: number): Explanation['rank_change'] {
+  const last = [...s.shown].reverse().find((imp) => imp.answer !== null || s.results.some((r) => r.app_id === imp.app_id))
+  if (!last) return null
+  const result = s.results.find((r) => r.app_id === last.app_id)
+  const liked = result ? result.liked : last.answer === 'interesting'
+  const previous: MockSession = {
+    ...s,
+    shown: s.shown.filter((imp) => imp.app_id !== last.app_id),
+    results: s.results.filter((r) => r.app_id !== last.app_id),
+  }
+  const index = score(previous).findIndex((x) => x.g.app_id === appId)
+  return {
+    before: index < 0 || index >= CANDIDATES ? null : index + 1,
+    after: 1,
+    answer: { app_id: last.app_id, title: games.get(last.app_id)!.title, answer: liked ? 'interesting' : 'not_interesting' },
+  }
+}
+
 function nextCard(s: MockSession): NextCard {
   const answered = new Set(s.results.map((r) => r.app_id))
   const pending = s.shown.at(-1)
@@ -353,7 +372,7 @@ function nextCard(s: MockSession): NextCard {
   const ranked = score(s)
   if (!ranked.length) return { exhausted: true, profile: buildProfile(s, false) }
   const position = s.shown.length + 1
-  const explanation = explain(s, ranked, position)
+  const explanation = { ...explain(s, ranked, position), rank_change: rankChange(s, ranked[0].g.app_id) }
   s.shown.push({ position, app_id: ranked[0].g.app_id, answer: null, explanation })
   return { exhausted: false, position, card: toCard(ranked[0].g), explanation, profile: buildProfile(s, false) }
 }

@@ -44,10 +44,12 @@ def build(
         raise ValueError(f"parts: одно из {PARTS}")
     t0 = time.time()
     games = ds.games
-    content = cf = None
+    content = cf = keywords = None
     if parts in ("hybrid", "content"):
         text_emb = load_embeddings(text_embeddings, games.app_id.to_numpy()) if text_embeddings else None
-        content = features.content_vectors(games, ds.genres, ds.tags, text_emb=text_emb, meta_weight=meta_weight)
+        content, keywords = features.content_vectors(
+            games, ds.genres, ds.tags, text_emb=text_emb, meta_weight=meta_weight, with_keywords=True
+        )
         log.info("content %s за %.0f с", content.shape, time.time() - t0)
     if parts in ("hybrid", "cf"):
         cf = features.cf_vectors(ds.plays, games)
@@ -94,7 +96,10 @@ def build(
             "cf": 0 if cf is None else int(cf.shape[1]),
         },
     }
-    return Recommender(records, vectors, pop, onboarding, meta)
+    rec = Recommender(records, vectors, pop, onboarding, meta)
+    rec.keywords = keywords
+    rec.map_mean, rec.map_components = features.map_basis(vectors)
+    return rec
 
 
 def ranker_players(ds: Dataset, ranker_users: int = 5000, seed: int = 0) -> set[str]:
