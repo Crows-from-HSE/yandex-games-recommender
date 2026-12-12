@@ -62,7 +62,9 @@ CREATE INDEX IF NOT EXISTS idx_results_session_time
 
 
 def utc_now() -> str:
-    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    # Всегда с микросекундами: ответы сортируются по строке времени, а без дробной части
+    # «…:01Z» оказалась бы позже «…:01.000500Z».
+    return datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 @dataclass(frozen=True)

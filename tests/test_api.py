@@ -13,6 +13,7 @@ from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
 from recommender.api import Database, Settings, create_app
+from recommender.api import db as db_module
 from recommender.api.db import AnswerRecord, ResultRecord, effective_signals
 
 OPENAPI_PATH = Path(__file__).resolve().parents[1] / "docs" / "openapi.yaml"
@@ -260,6 +261,23 @@ def test_effective_signals_result_overrides_answer():
     liked, disliked = effective_signals(answers, results)
     assert liked == [300, 200]
     assert disliked == [100]
+
+
+def test_utc_now_sorts_as_time(monkeypatch):
+    """Строки времени сравниваются как текст — у всех должна быть одинаковая длина дробной части."""
+    from datetime import UTC, datetime
+
+    class Clock(datetime):
+        moments = iter([datetime(2026, 12, 12, 10, 0, 1, 0, UTC), datetime(2026, 12, 12, 10, 0, 1, 500, UTC)])
+
+        @classmethod
+        def now(cls, tz=None):
+            return next(cls.moments)
+
+    monkeypatch.setattr(db_module, "datetime", Clock)
+    earlier, later = db_module.utc_now(), db_module.utc_now()
+    assert earlier == "2026-12-12T10:00:01.000000Z"
+    assert sorted([later, earlier]) == [earlier, later]
 
 
 def test_cors_and_static_frontend_serving(rec, tmp_path: Path):
