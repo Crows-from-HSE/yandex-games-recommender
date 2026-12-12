@@ -1,0 +1,38 @@
+# Сырые данные, веса моделей, локальные базы и архивы не попадают в образ
+data/
+artifacts/
+*.zip
+*.tar.gz
+*.tgz
+*.sqlite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.csv
+*.parquet
+
+# Секреты и локальная среда
+.env
+.env.*
+.venv/
+.self/
+
+# Зависимости и сборки фронтенда (пересобираются внутри Dockerfile)
+node_modules/
+frontend/node_modules/
+frontend/dist/
+
+# История git, CI, тесты, скрапер, отчёты и инфраструктура
+.git/
+.github/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.pyc
+analysis/
+deploy/
+docs/
+scraper/
+scripts/
+tests/
