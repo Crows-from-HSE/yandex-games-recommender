@@ -72,6 +72,8 @@ if [[ -n "$SHA_URL" ]]; then
     else
         (cd "$TMP_DIR" && shasum -a 256 -c "${ASSET_NAME}.sha256")
     fi
+else
+    echo "В релизе нет ${ASSET_NAME}.sha256 — архив не проверен" >&2
 fi
 
 UNPACK_DIR="${TMP_DIR}/unpacked"
