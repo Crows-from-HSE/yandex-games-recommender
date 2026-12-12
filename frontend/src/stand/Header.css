@@ -60,6 +60,16 @@
   text-align: center;
 }
 
+.stand__reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
 .menu {
   position: relative;
 }
@@ -279,6 +289,10 @@
   .stand__nav a {
     padding: 6px 8px;
     font-size: 14px;
+  }
+
+  .stand__reset-text {
+    display: none;
   }
 
   .stand__mock {

@@ -25,6 +25,7 @@ type FixtureGame = Card & {
   popularity: number
   x: number
   y: number
+  z: number
   near: [number, number][]
 }
 
@@ -34,7 +35,7 @@ type Fixture = {
   genres: Genre[]
   genre_titles: Record<string, string>
   games: FixtureGame[]
-  map: [number, number, number, string][]
+  map: [number, number, number, number, string][]
 }
 
 type Impression = { position: number; app_id: number; answer: Answer | null; explanation: Explanation }
@@ -113,7 +114,7 @@ function toCard(g: FixtureGame): Card {
 function similarity(a: FixtureGame, b: FixtureGame): number {
   const listed = a.near.find(([id]) => id === b.app_id) ?? b.near.find(([id]) => id === a.app_id)
   if (listed) return listed[1]
-  return round(clamp(0.35 - Math.hypot(a.x - b.x, a.y - b.y) / 2), 3) // далеко на карте — непохожи
+  return round(clamp(0.35 - Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / 2), 3) // далеко на карте — непохожи
 }
 
 /** Что игрок думает об играх: результат игры перекрывает ответ на карточку. */
@@ -130,9 +131,15 @@ function signals(s: MockSession) {
   return { liked, disliked }
 }
 
-const mean = (points: { x: number; y: number }[]) =>
+type P3 = { x: number; y: number; z: number }
+
+const mean = (points: P3[]): P3 | null =>
   points.length
-    ? { x: points.reduce((s, p) => s + p.x, 0) / points.length, y: points.reduce((s, p) => s + p.y, 0) / points.length }
+    ? {
+        x: points.reduce((s, p) => s + p.x, 0) / points.length,
+        y: points.reduce((s, p) => s + p.y, 0) / points.length,
+        z: points.reduce((s, p) => s + p.z, 0) / points.length,
+      }
     : null
 
 function genreSeed(genres: string[]) {
@@ -143,18 +150,15 @@ function genreSeed(genres: string[]) {
   return mean(top)
 }
 
-function profilePoint(s: MockSession) {
+function profilePoint(s: MockSession): P3 | null {
   const { liked, disliked } = signals(s)
   const seed = genreSeed(s.genres)
   const like = mean(liked)
   if (!like) return seed
   const dislike = mean(disliked)
-  const base = seed ? { x: seed.x * 0.3 + like.x, y: seed.y * 0.3 + like.y } : like
   const k = seed ? 1.3 : 1
-  return {
-    x: round(clamp((base.x - (dislike ? 0.3 * dislike.x : 0)) / k)),
-    y: round(clamp((base.y - (dislike ? 0.3 * dislike.y : 0)) / k)),
-  }
+  const axis = (a: 'x' | 'y' | 'z') => round(clamp(((seed ? seed[a] * 0.3 : 0) + like[a] - (dislike ? 0.3 * dislike[a] : 0)) / k))
+  return { x: axis('x'), y: axis('y'), z: axis('z') }
 }
 
 function keywords(liked: FixtureGame[]) {
@@ -187,7 +191,7 @@ function buildProfile(s: MockSession, withVector: boolean): Profile {
   const closest: SimilarGame[] = point
     ? fixture.games
         .filter((g) => !shownIds.has(g.app_id))
-        .map((g) => ({ g, d: Math.hypot(g.x - point.x, g.y - point.y) }))
+        .map((g) => ({ g, d: Math.hypot(g.x - point.x, g.y - point.y, g.z - point.z) }))
         .sort((a, b) => a.d - b.d)
         .slice(0, 6)
         .map(({ g, d }) => ({ app_id: g.app_id, title: g.title, similarity: round(clamp(1 - d), 2), via: 'hybrid' as const }))
@@ -203,8 +207,8 @@ function buildProfile(s: MockSession, withVector: boolean): Profile {
     closest_games: closest,
     map: {
       profile: stage === 'popular' ? null : point,
-      liked: liked.map((g) => ({ app_id: g.app_id, title: g.title, x: g.x, y: g.y })),
-      disliked: disliked.map((g) => ({ app_id: g.app_id, title: g.title, x: g.x, y: g.y })),
+      liked: liked.map((g) => ({ app_id: g.app_id, title: g.title, x: g.x, y: g.y, z: g.z })),
+      disliked: disliked.map((g) => ({ app_id: g.app_id, title: g.title, x: g.x, y: g.y, z: g.z })),
     },
   }
   if (withVector) profile.vector = pseudoVector(s, point)
@@ -212,7 +216,7 @@ function buildProfile(s: MockSession, withVector: boolean): Profile {
 }
 
 /** Сырой вектор в моке — детерминированный шум вокруг точки профиля: только чтобы было что рисовать. */
-function pseudoVector(s: MockSession, point: { x: number; y: number } | null) {
+function pseudoVector(s: MockSession, point: P3 | null) {
   let seed = [...s.session_id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) + s.shown.length
   const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32) * 2 - 1
   const px = point?.x ?? 0
@@ -241,7 +245,7 @@ function score(s: MockSession): Scored[] {
     .map((g) => {
       const popularity = g.popularity * 2
       const genre = rotate ? (g.genre_names.includes(rotate) ? 3 : 0) : s.genres.some((n) => g.genre_names.includes(n)) ? 0.3 : 0
-      const near = point ? 1 - Math.hypot(g.x - point.x, g.y - point.y) : 0
+      const near = point ? 1 - Math.hypot(g.x - point.x, g.y - point.y, g.z - point.z) : 0
       const likeMax = liked.length ? Math.max(...liked.map((l) => similarity(g, l))) : 0
       const dislikeMax = disliked.length ? Math.max(...disliked.map((d) => similarity(g, d))) : 0
       const seq = personal && lastLiked ? similarity(g, lastLiked) : null
@@ -443,10 +447,16 @@ function readResult(body: unknown) {
   return { app_id, liked, played_seconds: (played_seconds as number | undefined) ?? null, note: (note as string | undefined) ?? null }
 }
 
-/** fetch, который отвечает как бэкенд стенда. `storage: 'memory'` — для тестов. */
-export function createMockFetch(options: { storage?: 'browser' | 'memory'; random?: () => number } = {}) {
+/**
+ * fetch, который отвечает как бэкенд стенда. `storage: 'memory'` — для тестов.
+ * sessionMode — как SESSION_MODE у сервера: режим сессии, если клиент его не передал (по умолчанию personal).
+ */
+export function createMockFetch(
+  options: { storage?: 'browser' | 'memory'; random?: () => number; sessionMode?: Mode | 'random' } = {},
+) {
   const storage = options.storage === 'memory' ? memoryStorage() : browserStorage
   const random = options.random ?? Math.random
+  const sessionMode = options.sessionMode ?? 'personal'
   const db: Db = storage.load() ?? { sessions: {}, resultId: 0 }
 
   const getSession = (id: string) => {
@@ -475,8 +485,8 @@ export function createMockFetch(options: { storage?: 'browser' | 'memory'; rando
     }
     if (method === 'GET' && path === '/api/map') {
       const points: GameMap['points'] = [
-        ...fixture.map.map(([app_id, x, y, genre]) => ({ app_id, x, y, genre })),
-        ...fixture.games.map((g) => ({ app_id: g.app_id, x: g.x, y: g.y, genre: g.genre_names[0] })),
+        ...fixture.map.map(([app_id, x, y, z, genre]) => ({ app_id, x, y, z, genre })),
+        ...fixture.games.map((g) => ({ app_id: g.app_id, x: g.x, y: g.y, z: g.z, genre: g.genre_names[0] })),
       ]
       return json(200, { version: fixture.version, points }, { ETag: `"${fixture.version}"` })
     }
@@ -486,7 +496,7 @@ export function createMockFetch(options: { storage?: 'browser' | 'memory'; rando
       const id = crypto.randomUUID()
       db.sessions[id] = {
         session_id: id,
-        mode: mode ?? (random() < 0.5 ? 'personal' : 'base'),
+        mode: mode ?? (sessionMode === 'random' ? (random() < 0.5 ? 'personal' : 'base') : sessionMode),
         manual_mode: mode !== undefined,
         genres,
         created_at: new Date().toISOString(),
@@ -501,6 +511,10 @@ export function createMockFetch(options: { storage?: 'browser' | 'memory'; rando
     const rest = m[2] ?? ''
 
     if (method === 'GET' && rest === '') return json(200, sessionState(s))
+    if (method === 'DELETE' && rest === '') {
+      delete db.sessions[s.session_id] // полный сброс профиля: сводка пересчитывается без сессии
+      return new Response(null, { status: 204 })
+    }
     if (method === 'POST' && rest === '/next') return json(200, nextCard(s))
     if (method === 'POST' && rest === '/answers') {
       const { app_id, answer, next } = readAnswer(body)

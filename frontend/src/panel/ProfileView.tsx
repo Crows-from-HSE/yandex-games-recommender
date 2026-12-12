@@ -1,5 +1,5 @@
 import type { Profile } from '../api/types'
-import { STAGE, formatNumber, formatSigned } from '../ui/labels'
+import { STAGE, formatNumber } from '../ui/labels'
 import './ProfileView.css'
 
 const TOP_GENRES = 8
@@ -18,21 +18,15 @@ export function ProfileView({ profile }: { profile: Profile }) {
 
       <h4>Близость к жанрам</h4>
       <ul className="affinity">
-        {genres.map((genre) => {
-          const width = Math.abs(genre.affinity) * 50
-          return (
-            <li key={genre.name}>
-              <span className="affinity__title">{genre.title}</span>
-              <span className="affinity__bar" aria-hidden="true">
-                <span
-                  className={genre.affinity >= 0 ? 'affinity__fill affinity__fill--up' : 'affinity__fill affinity__fill--down'}
-                  style={genre.affinity >= 0 ? { left: '50%', width: `${width}%` } : { right: '50%', width: `${width}%` }}
-                />
-              </span>
-              <span className="affinity__value">{formatSigned(genre.affinity)}</span>
-            </li>
-          )
-        })}
+        {genres.map((genre) => (
+          <li key={genre.name}>
+            <span className="affinity__title">{genre.title}</span>
+            <span className="affinity__bar" aria-hidden="true">
+              <span className="affinity__fill" style={{ width: `${Math.min(Math.max(genre.affinity, 0), 1) * 100}%` }} />
+            </span>
+            <span className="affinity__value">{formatNumber(genre.affinity)}</span>
+          </li>
+        ))}
       </ul>
 
       {profile.keywords && profile.keywords.length > 0 && (

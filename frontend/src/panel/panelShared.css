@@ -42,8 +42,7 @@
   background: var(--surface-2);
 }
 
-.reasons__bar::after,
-.affinity__bar::after {
+.reasons__bar::after {
   content: '';
   position: absolute;
   left: 50%;
@@ -60,6 +59,12 @@
   top: 0;
   bottom: 0;
   transition: width 0.5s, left 0.5s, right 0.5s;
+}
+
+.affinity__fill {
+  left: 0;
+  border-radius: 0 4px 4px 0;
+  background: var(--yes);
 }
 
 .reasons__fill--up,

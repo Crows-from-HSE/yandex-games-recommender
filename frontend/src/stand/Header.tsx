@@ -22,6 +22,14 @@ export function Header({ stand, route, go, jury, setJury, theme = 'light', onTog
   const close = () => menu.current?.removeAttribute('open')
   const liked = stand.profile?.liked_count ?? 0
 
+  const askReset = () => {
+    close()
+    if (window.confirm('Сбросить профиль? Ответы, понравившиеся и результаты игр удалятся, статистика обнулится.')) {
+      go('feed')
+      stand.reset()
+    }
+  }
+
   const pickMode = (mode: Mode) => {
     close()
     go('feed')
@@ -50,6 +58,12 @@ export function Header({ stand, route, go, jury, setJury, theme = 'light', onTog
         <span className="pill pill--warn stand__mock" title="Бэкенд не ответил — фронтенд отвечает сам себе по контракту docs/openapi.yaml на настоящих играх">
           мок-данные
         </span>
+      )}
+
+      {stand.session && (
+        <button type="button" className="stand__reset" onClick={askReset} title="Сбросить профиль и статистику">
+          <span aria-hidden="true">↺</span> <span className="stand__reset-text">Сбросить</span>
+        </button>
       )}
 
       {onToggleTheme && (
@@ -97,15 +111,8 @@ export function Header({ stand, route, go, jury, setJury, theme = 'light', onTog
             <span>Режим для жюри</span>
           </label>
           <hr />
-          <button
-            type="button"
-            onClick={() => {
-              close()
-              go('feed')
-              stand.restart()
-            }}
-          >
-            Начать заново
+          <button type="button" onClick={askReset}>
+            Сбросить профиль и статистику
           </button>
         </div>
       </details>

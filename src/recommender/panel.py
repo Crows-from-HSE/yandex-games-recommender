@@ -93,10 +93,18 @@ def _catalog(rec: Recommender) -> dict:
     return cache
 
 
+def _coords(values: np.ndarray) -> dict:
+    """x, y и, если карта трёхмерная (#57), z."""
+    out = {"x": _r(values[0]), "y": _r(values[1])}
+    if len(values) > 2:
+        out["z"] = _r(values[2])
+    return out
+
+
 def _point(rec: Recommender, row: int) -> dict:
     xy = _catalog(rec)["xy"]
     g = rec.games[row]
-    return {"app_id": g["app_id"], "title": g["title"], "x": _r(xy[row, 0]), "y": _r(xy[row, 1])}
+    return {"app_id": g["app_id"], "title": g["title"], **_coords(xy[row])}
 
 
 def _genre_title(rec: Recommender, name: str) -> str:
@@ -177,8 +185,7 @@ def profile_view(
     has_map = cat["xy"] is not None
     point = None
     if has_map and unit is not None and stage != "popular":
-        xy = (unit - rec.map_mean) @ rec.map_components.T
-        point = {"x": _r(xy[0]), "y": _r(xy[1])}
+        point = _coords((unit - rec.map_mean) @ rec.map_components.T)
     view = {
         "stage": stage,
         "liked_count": len(lr),
@@ -214,7 +221,7 @@ def game_map(rec: Recommender, sample: int | None = None, seed: int = 0) -> list
     points = []
     for i in rows:
         names = [n for n in rec.games[i]["genre_names"] if n not in COLLECTIONS]
-        point = {"app_id": rec.games[i]["app_id"], "x": _r(xy[i, 0]), "y": _r(xy[i, 1])}
+        point = {"app_id": rec.games[i]["app_id"], **_coords(xy[i])}
         if names:
             point["genre"] = names[0]
         points.append(point)

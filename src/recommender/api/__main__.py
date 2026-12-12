@@ -52,6 +52,16 @@ def backup_db(db_path: Path, out_path: Path) -> None:
         db.close()
 
 
+def reset_db(db_path: Path) -> int:
+    """Удалить все сессии (обнулить живой тест). Возвращает число удалённых сессий."""
+    db = Database(db_path)
+    try:
+        with db.transaction() as conn:
+            return db.delete_all_sessions(conn)
+    finally:
+        db.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     default_db = Settings.from_env().db_path
     parser = argparse.ArgumentParser(prog="python -m recommender.api")
@@ -65,7 +75,17 @@ def main(argv: list[str] | None = None) -> int:
     p_backup.add_argument("--db", type=Path, default=default_db, help="путь к SQLite-базе")
     p_backup.add_argument("--out", type=Path, required=True, help="файл бэкапа")
 
+    p_reset = sub.add_parser("reset", help="удалить все сессии и обнулить живой тест (необратимо)")
+    p_reset.add_argument("--db", type=Path, default=default_db, help="путь к SQLite-базе")
+    p_reset.add_argument("--yes", action="store_true", help="подтвердить удаление")
+
     args = parser.parse_args(argv)
+    if args.command == "reset":
+        if not args.yes:
+            print("Удалит все сессии, ответы и результаты. Повторите с --yes.", file=sys.stderr)
+            return 1
+        print(f"Удалено сессий: {reset_db(args.db)}")
+        return 0
     if args.command == "export":
         count = export_csv(args.db, args.out)
         print(f"Выгружено строк: {count} -> {args.out}")

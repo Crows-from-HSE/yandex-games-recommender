@@ -97,11 +97,13 @@ class MapPointSchema(BaseModel):
     title: str
     x: float
     y: float
+    z: float | None = None  # третья ось 3D-карты (#57)
 
 
 class ProfileMapPosition(BaseModel):
     x: float
     y: float
+    z: float | None = None
 
 
 class ProfileMapSchema(BaseModel):
@@ -198,6 +200,7 @@ class GameMapPointSchema(BaseModel):
     app_id: int
     x: float
     y: float
+    z: float | None = None
     genre: str | None = None
 
 

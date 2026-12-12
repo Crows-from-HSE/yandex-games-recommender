@@ -15,8 +15,46 @@
   inset: 0;
 }
 
+.game-map__3d {
+  cursor: grab;
+  touch-action: none;
+}
+
+.game-map__3d:active {
+  cursor: grabbing;
+}
+
+.game-map__controls {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+}
+
+.game-map__controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.game-map__flat {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .game-map__placeholder {
-  height: 260px;
+  height: 300px;
   margin-top: 10px;
   border-radius: 10px;
   background: var(--map-bg);
