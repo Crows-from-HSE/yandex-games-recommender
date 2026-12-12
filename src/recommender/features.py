@@ -103,15 +103,18 @@ def content_vectors(
 
 
 MAP_SAMPLE = 8000  # игр для PCA карты: на всём каталоге то же самое, но дольше
+MAP_DIMS = 3  # карта в панели трёхмерная, с поворотом (#57)
 
 
-def map_basis(vectors: np.ndarray, sample: int = MAP_SAMPLE, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    """Карта игр для панели (#43): среднее и две главные компоненты векторов. Похожие игры лежат рядом,
+def map_basis(
+    vectors: np.ndarray, sample: int = MAP_SAMPLE, seed: int = 0, dims: int = MAP_DIMS
+) -> tuple[np.ndarray, np.ndarray]:
+    """Карта игр для панели (#43, #57): среднее и главные компоненты векторов. Похожие игры лежат рядом,
     а профиль проецируется так же, как игра."""
     rows = np.random.default_rng(seed).permutation(len(vectors))[:sample]
     mean = vectors.mean(axis=0)
     _, _, vt = np.linalg.svd(vectors[rows] - mean, full_matrices=False)
-    comps = vt[:2]
+    comps = vt[:dims]
     # знак компонент у SVD произвольный — фиксируем, чтобы карта не переворачивалась от сборки к сборке
     comps *= np.sign(comps[np.arange(len(comps)), np.abs(comps).argmax(axis=1)])[:, None]
     return mean.astype(np.float32), comps.astype(np.float32)

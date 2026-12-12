@@ -3,7 +3,7 @@
 Пока нет бэкенда (#36), фронтенд отвечает сам себе по контракту docs/openapi.yaml, но на
 настоящих играх. Здесь из артефактов берутся:
 - игры (обложки, жанры, описания);
-- карта игр — PCA векторов модели до двух чисел;
+- карта игр — PCA векторов модели до трёх чисел (3D-карта, #57);
 - соседи каждой игры — косинус гибридных векторов.
 
 Запуск: uv run python scripts/mock_fixture.py [artifacts]
@@ -34,11 +34,11 @@ def main(artifacts: Path) -> None:
     titles = {**meta.get("genre_titles", {}), **{g["name"]: g["title"] for g in meta["genres"]}}
     genres = meta["genres"][:ONBOARDING_GENRES]
 
-    # карта: две главные компоненты, приведённые к [-1, 1]
+    # карта: три главные компоненты, общий масштаб (форма облака сохраняется)
     centered = vectors - vectors.mean(axis=0)
     _, _, vt = np.linalg.svd(centered[np.random.default_rng(0).choice(len(vectors), 6000, replace=False)])
-    xy = centered @ vt[:2].T
-    xy /= np.abs(xy).max(axis=0)
+    xy = centered @ vt[:3].T
+    xy /= np.abs(xy).max()
 
     order = np.argsort(-pop)
     chosen: list[int] = []
@@ -76,6 +76,7 @@ def main(artifacts: Path) -> None:
                 "popularity": round(float(pop[i]), 4),
                 "x": round(float(xy[i, 0]), 4),
                 "y": round(float(xy[i, 1]), 4),
+                "z": round(float(xy[i, 2]), 4),
                 "near": near,
             }
         )
@@ -83,7 +84,7 @@ def main(artifacts: Path) -> None:
     rest = np.setdiff1d(np.arange(len(games)), chosen)
     sample = np.random.default_rng(1).choice(rest, MAP_SAMPLE, replace=False)
     points = [
-        [games[i]["app_id"], round(float(xy[i, 0]), 3), round(float(xy[i, 1]), 3), (games[i]["genre_names"] or [""])[0]]
+        [games[i]["app_id"], *(round(float(v), 3) for v in xy[i]), (games[i]["genre_names"] or [""])[0]]
         for i in sorted(sample)
     ]
 

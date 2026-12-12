@@ -6,6 +6,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+SESSION_MODES = ("personal", "base", "random")
+
 DEFAULT_CORS_ORIGINS = (
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -32,6 +34,9 @@ class Settings:
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
     rate_limit_requests: int = 120
     rate_limit_window_seconds: float = 60.0
+    # режим сессии, если клиент его не передал: personal — наша модель (по умолчанию: жюри проверяет,
+    # что выдача меняется от ответов), base — популярное, random — живой тест 50/50 (#37)
+    session_mode: str = "personal"
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -44,6 +49,9 @@ class Settings:
         )
         rate_limit_requests = int(os.environ.get("RATE_LIMIT_REQUESTS", "120"))
         rate_limit_window_seconds = float(os.environ.get("RATE_LIMIT_WINDOW_SECONDS", "60"))
+        session_mode = os.environ.get("SESSION_MODE", "personal").strip().lower()
+        if session_mode not in SESSION_MODES:
+            raise ValueError(f"SESSION_MODE: одно из {', '.join(SESSION_MODES)}, а не {session_mode!r}")
         return cls(
             artifacts_dir=artifacts_dir,
             db_path=Path(db_raw),
@@ -51,4 +59,5 @@ class Settings:
             cors_origins=cors_origins,
             rate_limit_requests=rate_limit_requests,
             rate_limit_window_seconds=rate_limit_window_seconds,
+            session_mode=session_mode,
         )

@@ -181,6 +181,24 @@ export function useStand() {
     setView('onboarding')
   }, [])
 
+  /**
+   * Полный сброс профиля (ТЗ): сессия удаляется на сервере вместе с ответами, понравившимися и результатами,
+   * её вклад в живой тест пропадает, стенд начинает с онбординга.
+   */
+  const reset = useCallback(() => {
+    const current = session
+    if (!api || !current) return restart()
+    const task = async () => {
+      try {
+        await api.deleteSession(current.session_id)
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 404)) throw e // уже удалена — ничего страшного
+      }
+      restart()
+    }
+    void run(task)
+  }, [api, session, restart, run])
+
   /** Переключатель «Наша модель / Популярное»: новая сессия с теми же жанрами и ручным режимом. */
   const switchMode = useCallback((mode: Mode) => start(session?.genres ?? [], mode), [start, session])
 
@@ -216,6 +234,7 @@ export function useStand() {
     answer,
     rate,
     restart,
+    reset,
     switchMode,
     cardFor,
   }
