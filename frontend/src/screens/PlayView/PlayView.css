@@ -1,0 +1,9 @@
+.play-view {
+  display: flex;
+  height: 100%;
+  min-height: 420px;
+}
+
+.play-view .game-window {
+  flex: 1;
+}

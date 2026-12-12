@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ApiError, type Api } from '../api/client'
-import type { Health, Stats } from '../api/types'
-import { MODE, formatDuration, formatNumber, formatPercent } from '../ui/labels'
-import './screens.css'
+import { ApiError, type Api } from '../../api/client'
+import type { Health, Stats } from '../../api/types'
+import { MODE, formatDuration, formatNumber, formatPercent } from '../../ui/labels'
+import './StatsScreen.css'
 
 /** Живой тест (#37): наша модель против популярного — GET /api/stats, и какая модель загружена — GET /health. */
 export function StatsScreen({ api }: { api: Api }) {
@@ -79,7 +79,7 @@ export function StatsScreen({ api }: { api: Api }) {
       <table className="stats__table">
         <thead>
           <tr>
-            <th scope="col" />
+            <th scope="col">Показатель</th>
             {stats.modes.map((m) => (
               <th key={m.mode} scope="col">
                 {MODE[m.mode]}
@@ -101,11 +101,39 @@ export function StatsScreen({ api }: { api: Api }) {
       <p className="muted small">Обновлено {new Date(stats.updated_at).toLocaleString('ru-RU')}</p>
 
       {health && (
-        <p className="muted small">
-          Модель от {new Date(health.model.built_at).toLocaleDateString('ru-RU')}: {formatNumber(health.model.games)} игр, реранкер{' '}
-          {health.model.ranker ? 'включён' : 'выключен'}, SASRec {health.model.sequence ? 'включён' : 'выключен'}, версия артефактов{' '}
-          {health.model.artifacts_version}.
-        </p>
+        <>
+          <h2 className="stats__subtitle">Текущая модель</h2>
+          <table className="stats__table stats__table--kv">
+            <thead>
+              <tr>
+                <th scope="col">Параметр</th>
+                <th scope="col">Значение</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Дата сборки</th>
+                <td>{new Date(health.model.built_at).toLocaleDateString('ru-RU')}</td>
+              </tr>
+              <tr>
+                <th scope="row">Игр в каталоге</th>
+                <td>{formatNumber(health.model.games)}</td>
+              </tr>
+              <tr>
+                <th scope="row">Реранкер</th>
+                <td>{health.model.ranker ? 'Включён' : 'Выключен'}</td>
+              </tr>
+              <tr>
+                <th scope="row">SASRec</th>
+                <td>{health.model.sequence ? 'Включён' : 'Выключен'}</td>
+              </tr>
+              <tr>
+                <th scope="row">Версия артефактов</th>
+                <td>{health.model.artifacts_version}</td>
+              </tr>
+            </tbody>
+          </table>
+        </>
       )}
     </section>
   )

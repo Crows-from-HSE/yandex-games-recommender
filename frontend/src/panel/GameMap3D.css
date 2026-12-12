@@ -1,0 +1,93 @@
+.game-map {
+  margin-top: 10px;
+}
+
+.game-map__canvas {
+  position: relative;
+  border-radius: 10px;
+  background: var(--map-bg);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.game-map__canvas canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.game-map__3d {
+  cursor: grab;
+  touch-action: none;
+}
+
+.game-map__3d:active {
+  cursor: grabbing;
+}
+
+.game-map__controls {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+}
+
+.game-map__controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.game-map__flat {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.game-map__placeholder {
+  height: 300px;
+  margin-top: 10px;
+  border-radius: 10px;
+  background: var(--map-bg);
+  border: 1px solid var(--line);
+}
+
+.game-map__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 4px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.dot--profile {
+  background: var(--map-profile);
+  border: 1px solid var(--control-border);
+}
+
+.dot--liked {
+  background: var(--map-liked);
+}
+
+.dot--disliked {
+  background: var(--map-disliked);
+}

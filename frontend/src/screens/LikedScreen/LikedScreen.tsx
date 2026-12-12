@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Card, Explanation, PlayResult, SessionState } from '../api/types'
-import { ExplanationView } from '../panel/ExplanationView'
-import type { Stand } from '../stand/useStand'
-import { Cover } from '../ui/Cover'
-import { formatDuration } from '../ui/labels'
-import { PlayView } from './PlayView'
-import './screens.css'
+import type { Card, Explanation, PlayResult, SessionState } from '../../api/types'
+import { ExplanationView } from '../../panel/ExplanationView'
+import type { Stand } from '../../stand/useStand'
+import { Cover } from '../../ui/Cover'
+import { formatDuration } from '../../ui/labels'
+import { PlayView } from '../PlayView/PlayView'
+import './LikedScreen.css'
 
 type Props = { stand: Stand }
 
@@ -123,13 +123,18 @@ function HistoryRow({ stand, item }: { stand: Stand; item: SessionState['shown']
   }
 
   const answer = item.answer === 'interesting' ? 'интересно' : item.answer === 'not_interesting' ? 'неинтересно' : 'без ответа'
+  const answerClass = item.answer === 'interesting' ? 'pill--yes' : item.answer === 'not_interesting' ? 'pill--no' : ''
   return (
     <li className="history__row">
       <div className="history__line">
         <span className="history__position">{item.position}</span>
         <span className="history__title">{item.card.title}</span>
-        <span className={`pill ${item.answer === 'interesting' ? 'pill--accent' : ''}`}>{answer}</span>
-        {item.result != null && <span className="pill">{item.result ? 'понравилась после игры' : 'не понравилась после игры'}</span>}
+        <span className={`pill ${answerClass}`}>{answer}</span>
+        {item.result != null && (
+          <span className={`pill ${item.result ? 'pill--yes' : 'pill--no'}`}>
+            {item.result ? 'понравилась после игры' : 'не понравилась после игры'}
+          </span>
+        )}
         <button type="button" className="link-button" aria-expanded={open} onClick={toggle}>
           {open ? 'Скрыть' : 'Почему показали?'}
         </button>

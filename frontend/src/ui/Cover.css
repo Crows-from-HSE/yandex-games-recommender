@@ -1,0 +1,18 @@
+.cover {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.cover--empty {
+  background: linear-gradient(135deg, var(--surface-2), var(--line));
+}
+
+.cover--mini {
+  width: 64px;
+  flex-shrink: 0;
+  border-radius: 6px;
+}

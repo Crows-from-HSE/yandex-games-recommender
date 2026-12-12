@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import type { GameMap, Genre, Profile } from '../api/types'
 import { OTHER_COLOR, ease, frame3, genreColors, perspective, rotate, toUnit, type Vec3 } from './mapMath'
-import './panel.css'
+import './GameMap3D.css'
 
 type Props = { map: GameMap; profile: Profile | null; genres: Genre[] }
 
@@ -12,7 +12,7 @@ const RESUME_AFTER_MS = 2500 // после перетаскивания авто
 const START: { yaw: number; pitch: number } = { yaw: 0.6, pitch: 0.35 }
 const FPS = 30
 
-type Marker = { p: Vec3; color: string; r: number }
+type Marker = { p: Vec3; color: string; r: number; halo?: boolean }
 
 /**
  * 3D-карта игр (#57): все точки из GET /api/map в трёх главных компонентах, поверх — понравившиеся,
@@ -75,16 +75,20 @@ export function GameMap3D({ map, profile, genres }: Props) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
     const markers = (now: number): Marker[] => {
+      const styles = getComputedStyle(document.documentElement)
+      const dislikedColor = styles.getPropertyValue('--map-disliked').trim()
+      const likedColor = styles.getPropertyValue('--map-liked').trim()
+      const profileColor = styles.getPropertyValue('--map-profile').trim()
       const out: Marker[] = []
-      for (const p of profile?.map.disliked ?? []) out.push({ p: toUnit(p, box), color: '#ff6b6b', r: 4 })
-      for (const p of profile?.map.liked ?? []) out.push({ p: toUnit(p, box), color: '#4ade80', r: 4.5 })
+      for (const p of profile?.map.disliked ?? []) out.push({ p: toUnit(p, box), color: dislikedColor, r: 4 })
+      for (const p of profile?.map.liked ?? []) out.push({ p: toUnit(p, box), color: likedColor, r: 4.5 })
       const { from, to, started } = target.current
       if (to) {
         const t = from ? Math.min((now - started) / MOVE_MS, 1) : 1
         const k = ease(t)
         const at: Vec3 = from ? [0, 1, 2].map((i) => from[i] + (to[i] - from[i]) * k) as Vec3 : to
         shown.current = at
-        out.push({ p: at, color: '#ffffff', r: 6 })
+        out.push({ p: at, color: profileColor, r: 6, halo: true })
       } else {
         shown.current = null
       }
@@ -92,6 +96,7 @@ export function GameMap3D({ map, profile, genres }: Props) {
     }
 
     const draw = (now: number) => {
+      const strokeColor = getComputedStyle(document.documentElement).getPropertyValue('--map-stroke').trim()
       const { yaw, pitch } = view.current
       ctx.clearRect(0, 0, width, HEIGHT)
       for (const { color, xyz } of groups) {
@@ -107,8 +112,8 @@ export function GameMap3D({ map, profile, genres }: Props) {
       const projected = markers(now)
         .map((m) => ({ ...m, q: perspective(rotate(m.p, yaw, pitch), width, HEIGHT) }))
         .sort((a, b) => a.q.depth - b.q.depth) // дальние — первыми
-      for (const { q, color, r } of projected) {
-        if (color === '#ffffff') {
+      for (const { q, color, r, halo } of projected) {
+        if (halo) {
           ctx.beginPath()
           ctx.arc(q.x, q.y, 13 * q.depth, 0, Math.PI * 2)
           ctx.fillStyle = 'rgba(255,255,255,0.14)'
@@ -119,7 +124,7 @@ export function GameMap3D({ map, profile, genres }: Props) {
         ctx.fillStyle = color
         ctx.fill()
         ctx.lineWidth = 1.5
-        ctx.strokeStyle = '#111116'
+        ctx.strokeStyle = strokeColor
         ctx.stroke()
       }
     }

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Card } from '../api/types'
-import './ui.css'
+import './Cover.css'
 
-type Props = { src: string | null | undefined; alt?: string; className?: string }
+type Props = { src: string | null | undefined; alt?: string; className?: string; eager?: boolean }
 
 const YANDEX_COVERS = 'https://avatars.mds.yandex.net/'
 
@@ -16,11 +16,11 @@ export function coverSrc(src: string | null | undefined): string | null {
 }
 
 /** Обложка игры с заглушкой, если картинки нет или она не загрузилась. */
-export function Cover({ src: original, alt = '', className = '' }: Props) {
+export function Cover({ src: original, alt = '', className = '', eager = false }: Props) {
   const src = coverSrc(original)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   if (!src || failedSrc === src) return <div className={`cover cover--empty ${className}`} aria-hidden="true" />
-  return <img className={`cover ${className}`} src={src} alt={alt} loading="lazy" onError={() => setFailedSrc(src)} />
+  return <img key={src} className={`cover ${className}`} src={src} alt={alt} loading={eager ? undefined : 'lazy'} onError={() => setFailedSrc(src)} />
 }
 
 /** Мини-обложка по app_id: карточка из кеша стенда или GET /api/games/{app_id}. */

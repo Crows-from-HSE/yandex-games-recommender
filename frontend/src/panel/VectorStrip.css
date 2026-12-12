@@ -1,0 +1,83 @@
+.vector {
+  display: grid;
+  gap: 12px;
+}
+
+.vector__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.vector__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vector__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.vector__swatch--up {
+  background: var(--yes);
+}
+
+.vector__swatch--down {
+  background: var(--no);
+}
+
+.vector__strip {
+  margin: 0;
+}
+
+.vector__strip canvas {
+  display: block;
+  width: 100%;
+  height: 48px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  cursor: crosshair;
+}
+
+.vector__strip figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.vector__readout {
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.vector__metrics {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12px;
+}
+
+.vector__metrics div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.vector__metrics strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}

@@ -1,6 +1,6 @@
-import type { Card } from '../api/types'
-import { GameWindow } from '../game-window/GameWindow'
-import './screens.css'
+import type { Card } from '../../api/types'
+import { GameWindow } from '../../game-window/GameWindow'
+import './PlayView.css'
 
 type Props = {
   card: Card

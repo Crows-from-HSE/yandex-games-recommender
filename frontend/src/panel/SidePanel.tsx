@@ -6,7 +6,7 @@ import { ExplanationView } from './ExplanationView'
 import { GameMap3D } from './GameMap3D'
 import { ProfileView } from './ProfileView'
 import { VectorStrip } from './VectorStrip'
-import './panel.css'
+import './SidePanel.css'
 
 type Props = { stand: Stand; jury: boolean }
 
@@ -82,7 +82,7 @@ export function SidePanel({ stand, jury }: Props) {
         <section className="side-panel__section">
           <h3>Карта игр</h3>
           <p className="muted small">
-            Похожие игры лежат рядом. Белая точка — ваш вкус: она сдвигается после каждого ответа. Карту можно вращать
+            Похожие игры лежат рядом. Контрастная точка — ваш вкус: она сдвигается после каждого ответа. Карту можно вращать
             мышью или пальцем, двойной клик — исходный вид.
           </p>
           {map ? (

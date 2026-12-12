@@ -1,4 +1,5 @@
 // Мок проверяется самим контрактом: каждый ответ валидируется схемой из docs/openapi.yaml.
+// @vitest-environment node
 import { readFileSync } from 'node:fs'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'

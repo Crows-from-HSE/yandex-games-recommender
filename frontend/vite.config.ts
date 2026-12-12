@@ -32,5 +32,8 @@ export default defineConfig({
   plugins: [react()],
   server: { proxy },
   preview: { proxy },
-  test: { environment: 'node' },
+  test: {
+    environment: 'happy-dom',
+    setupFiles: ['./src/tests/testSetup.ts'],
+  },
 })

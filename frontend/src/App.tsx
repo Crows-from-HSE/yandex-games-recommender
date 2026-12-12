@@ -1,19 +1,26 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { SidePanel } from './panel/SidePanel'
-import { CardView } from './screens/CardView'
-import { LikedScreen } from './screens/LikedScreen'
-import { Onboarding } from './screens/Onboarding'
-import { PlayView } from './screens/PlayView'
-import { StatsScreen } from './screens/StatsScreen'
+import { CardView } from './screens/CardView/CardView'
+import { LikedScreen } from './screens/LikedScreen/LikedScreen'
+import { Onboarding } from './screens/Onboarding/Onboarding'
+import { PlayView } from './screens/PlayView/PlayView'
+import { StatsScreen } from './screens/StatsScreen/StatsScreen'
 import { Header } from './stand/Header'
 import { useHashRoute, useJuryMode } from './stand/routing'
+import { applyTheme, getInitialTheme, type Theme } from './stand/theme'
 import { useStand, type Stand } from './stand/useStand'
+import './ui/ui.css'
 import './App.css'
 
 export default function App() {
   const stand = useStand()
   const [route, go] = useHashRoute()
   const [jury, setJury] = useJuryMode()
+  const [theme, setTheme] = useState<Theme>(getInitialTheme)
+
+  useEffect(() => {
+    applyTheme(theme)
+  }, [theme])
 
   if (stand.view === 'boot' || !stand.api) {
     return (
@@ -40,7 +47,15 @@ export default function App() {
 
   return (
     <div className="stand">
-      <Header stand={stand} route={route} go={go} jury={jury} setJury={setJury} />
+      <Header
+        stand={stand}
+        route={route}
+        go={go}
+        jury={jury}
+        setJury={setJury}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+      />
       {stand.error && (
         <div className="notice stand__error" role="alert">
           <p>{stand.error.message}</p>
@@ -92,7 +107,6 @@ function Feed({ stand, jury }: { stand: Stand; jury: boolean }) {
   } else {
     main = (
       <CardView
-        key={current.card.app_id}
         card={current.card}
         position={current.position}
         busy={stand.busy}
