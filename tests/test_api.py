@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import secrets
 from pathlib import Path
 from uuid import uuid4
 
@@ -14,6 +16,7 @@ from referencing.jsonschema import DRAFT202012
 
 from recommender.api import Database, Settings, create_app
 from recommender.api import db as db_module
+from recommender.api.__main__ import main as api_cli_main
 from recommender.api.db import AnswerRecord, ResultRecord, effective_signals
 
 OPENAPI_PATH = Path(__file__).resolve().parents[1] / "docs" / "openapi.yaml"
@@ -233,6 +236,13 @@ def test_unknown_session_and_bad_uuid_errors(api_client, validate_response):
             f"/api/sessions/{missing}/answers",
             {"app_id": 1000, "answer": "interesting"},
         ),
+        (
+            "post",
+            "/api/sessions/{session_id}/results",
+            f"/api/sessions/{missing}/results",
+            {"app_id": 1000, "liked": True},
+        ),
+        ("get", "/api/sessions/{session_id}/results", f"/api/sessions/{missing}/results", None),
     ):
         r = (
             getattr(api_client, method)(path, json=payload)
@@ -250,13 +260,35 @@ def test_unknown_session_and_bad_uuid_errors(api_client, validate_response):
 
 def test_effective_signals_result_overrides_answer():
     answers = [
-        AnswerRecord(seq=1, app_id=100, answer="interesting", updated_at="2026-12-12T10:00:01Z"),
-        AnswerRecord(seq=2, app_id=200, answer="not_interesting", updated_at="2026-12-12T10:00:02Z"),
-        AnswerRecord(seq=3, app_id=300, answer="interesting", updated_at="2026-12-12T10:00:03Z"),
+        AnswerRecord(seq=1, app_id=100, answer="interesting", updated_at="2026-12-12T10:00:01.000000Z"),
+        AnswerRecord(seq=2, app_id=200, answer="not_interesting", updated_at="2026-12-12T10:00:02.000000Z"),
+        AnswerRecord(seq=3, app_id=300, answer="interesting", updated_at="2026-12-12T10:00:03.000000Z"),
     ]
     results = [
-        ResultRecord(id=1, app_id=100, liked=False, updated_at="2026-12-12T10:01:00Z"),
-        ResultRecord(id=2, app_id=200, liked=True, updated_at="2026-12-12T10:02:00Z"),
+        ResultRecord(
+            id=1,
+            session_id="s1",
+            app_id=100,
+            liked=False,
+            played_seconds=45,
+            note=None,
+            mode="personal",
+            position=1,
+            created_at="2026-12-12T10:01:00.000000Z",
+            updated_at="2026-12-12T10:01:00.000000Z",
+        ),
+        ResultRecord(
+            id=2,
+            session_id="s1",
+            app_id=200,
+            liked=True,
+            played_seconds=180,
+            note=None,
+            mode="personal",
+            position=2,
+            created_at="2026-12-12T10:02:00.000000Z",
+            updated_at="2026-12-12T10:02:00.000000Z",
+        ),
     ]
     liked, disliked = effective_signals(answers, results)
     assert liked == [300, 200]
@@ -340,3 +372,226 @@ def test_database_wal_and_foreign_keys(tmp_path: Path):
             assert conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
     finally:
         db.close()
+
+
+def test_results_crud_override_and_validation(rec, tmp_path: Path, validate_response):
+    db_path = tmp_path / "results.sqlite3"
+    settings = Settings(artifacts_dir=tmp_path / "artifacts", db_path=db_path, frontend_dist=tmp_path / "no-dist")
+
+    with TestClient(create_app(settings, recommender=rec)) as client:
+        sid = client.post("/api/sessions", json={"genres": ["race"], "mode": "personal"}).json()["session_id"]
+        card1 = client.post(f"/api/sessions/{sid}/next").json()
+        app1 = card1["card"]["app_id"]
+
+        # 409 для непоказанной игры
+        r_missing = client.post(f"/api/sessions/{sid}/results", json={"app_id": 99999999, "liked": True})
+        assert r_missing.status_code == 409
+        validate_response("/api/sessions/{session_id}/results", "post", 409, r_missing.json())
+        assert r_missing.json()["code"] == "not_shown"
+
+        # 422 на неверные типы и границы
+        for bad in (
+            {"app_id": app1, "liked": True, "note": "x" * 501},
+            {"app_id": app1, "liked": True, "played_seconds": -1},
+            {"app_id": app1, "liked": True, "played_seconds": 86401},
+            {"app_id": app1, "liked": "yes"},
+            {"app_id": True, "liked": True},
+            {"app_id": app1, "liked": True, "played_seconds": True},
+        ):
+            r_bad = client.post(f"/api/sessions/{sid}/results", json=bad)
+            assert r_bad.status_code == 422
+            validate_response("/api/sessions/{session_id}/results", "post", 422, r_bad.json())
+
+        # Ответили на карточку «интересно», затем поиграли и отметили «не понравилось»
+        ans1 = client.post(
+            f"/api/sessions/{sid}/answers",
+            json={"app_id": app1, "answer": "interesting", "next": True},
+        ).json()
+        app2 = ans1["next"]["card"]["app_id"]
+
+        r_res1 = client.post(
+            f"/api/sessions/{sid}/results",
+            json={"app_id": app1, "liked": False, "played_seconds": 45, "note": "много рекламы"},
+        )
+        assert r_res1.status_code == 201
+        body1 = r_res1.json()
+        validate_response("/api/sessions/{session_id}/results", "post", 201, body1)
+        assert body1["result"]["liked"] is False
+        assert body1["result"]["position"] == 1
+        assert body1["result"]["mode"] == "personal"
+        assert body1["result"]["played_seconds"] == 45
+        assert body1["result"]["note"] == "много рекламы"
+        assert body1["profile"]["liked_count"] == 0
+        assert body1["profile"]["disliked_count"] == 1
+        assert body1["profile"]["stage"] == "genres"
+
+        # Повторная отправка заменяет прежний результат той же игры
+        r_res1_upd = client.post(
+            f"/api/sessions/{sid}/results",
+            json={"app_id": app1, "liked": True, "played_seconds": 210, "note": "затянуло"},
+        )
+        assert r_res1_upd.status_code == 201
+        upd = r_res1_upd.json()
+        assert upd["result"]["id"] == body1["result"]["id"]
+        assert upd["result"]["liked"] is True
+        assert upd["result"]["played_seconds"] == 210
+        assert upd["profile"]["liked_count"] == 1
+        assert upd["profile"]["stage"] == "personal"
+
+        # Результат по текущей карточке без /answers тоже продвигает /next
+        r_res2 = client.post(f"/api/sessions/{sid}/results", json={"app_id": app2, "liked": True})
+        assert r_res2.status_code == 201
+        card3 = client.post(f"/api/sessions/{sid}/next").json()
+        assert card3["position"] == 3
+
+        listed = client.get(f"/api/sessions/{sid}/results")
+        assert listed.status_code == 200
+        items = listed.json()
+        validate_response("/api/sessions/{session_id}/results", "get", 200, items)
+        assert [x["app_id"] for x in items] == [app1, app2]
+
+        state = client.get(f"/api/sessions/{sid}").json()
+        assert [c["app_id"] for c in state["liked"]] == [app1, app2]
+        assert state["shown"][0]["result"] is True
+        assert state["shown"][1]["result"] is True
+
+    # Результаты переживают перезапуск сервера
+    with TestClient(create_app(settings, recommender=rec)) as client2:
+        listed2 = client2.get(f"/api/sessions/{sid}/results")
+        assert listed2.status_code == 200
+        assert len(listed2.json()) == 2
+
+
+def test_live_stats_excludes_manual_sessions(rec, tmp_path: Path, monkeypatch, validate_response):
+    settings = Settings(
+        artifacts_dir=tmp_path / "artifacts",
+        db_path=tmp_path / "stats.sqlite3",
+        frontend_dist=tmp_path / "no-dist",
+    )
+    choices = iter(["personal", "base"])
+    monkeypatch.setattr(secrets, "choice", lambda _seq: next(choices))
+
+    with TestClient(create_app(settings, recommender=rec)) as client:
+        empty = client.get("/api/stats")
+        assert empty.status_code == 200
+        validate_response("/api/stats", "get", 200, empty.json())
+        assert [m["mode"] for m in empty.json()["modes"]] == ["personal", "base"]
+        assert all(m["sessions"] == 0 and m["median_played_seconds"] is None for m in empty.json()["modes"])
+
+        # Ручная сессия не должна попадать в /api/stats
+        s_manual = client.post("/api/sessions", json={"mode": "personal"}).json()["session_id"]
+        c_manual = client.post(f"/api/sessions/{s_manual}/next").json()["card"]["app_id"]
+        client.post(
+            f"/api/sessions/{s_manual}/answers",
+            json={"app_id": c_manual, "answer": "interesting", "next": False},
+        )
+        client.post(
+            f"/api/sessions/{s_manual}/results",
+            json={"app_id": c_manual, "liked": True, "played_seconds": 999},
+        )
+
+        # Случайная personal-сессия: 2 показа, 2 ответа (1/2 interesting), 2 результата (1/2 liked, сек: 60 и 180)
+        s_pers = client.post("/api/sessions", json={}).json()["session_id"]
+        c1 = client.post(f"/api/sessions/{s_pers}/next").json()["card"]["app_id"]
+        c2 = client.post(
+            f"/api/sessions/{s_pers}/answers",
+            json={"app_id": c1, "answer": "interesting", "next": True},
+        ).json()["next"]["card"]["app_id"]
+        client.post(
+            f"/api/sessions/{s_pers}/answers",
+            json={"app_id": c2, "answer": "not_interesting", "next": False},
+        )
+        client.post(f"/api/sessions/{s_pers}/results", json={"app_id": c1, "liked": True, "played_seconds": 60})
+        client.post(f"/api/sessions/{s_pers}/results", json={"app_id": c2, "liked": False, "played_seconds": 180})
+
+        # Случайная base-сессия: 1 показ, 1 ответ (0 interesting), 1 результат (0 liked, сек: 30)
+        s_base = client.post("/api/sessions", json={}).json()["session_id"]
+        b1 = client.post(f"/api/sessions/{s_base}/next").json()["card"]["app_id"]
+        client.post(f"/api/sessions/{s_base}/answers", json={"app_id": b1, "answer": "not_interesting", "next": False})
+        client.post(f"/api/sessions/{s_base}/results", json={"app_id": b1, "liked": False, "played_seconds": 30})
+
+        resp = client.get("/api/stats")
+        assert resp.status_code == 200
+        body = resp.json()
+        validate_response("/api/stats", "get", 200, body)
+        by_mode = {m["mode"]: m for m in body["modes"]}
+
+        assert by_mode["personal"]["sessions"] == 1
+        assert by_mode["personal"]["cards"] == 2
+        assert by_mode["personal"]["interesting_share"] == 0.5
+        assert by_mode["personal"]["results"] == 2
+        assert by_mode["personal"]["liked_share"] == 0.5
+        assert by_mode["personal"]["median_played_seconds"] == 120.0
+
+        assert by_mode["base"]["sessions"] == 1
+        assert by_mode["base"]["cards"] == 1
+        assert by_mode["base"]["interesting_share"] == 0.0
+        assert by_mode["base"]["results"] == 1
+        assert by_mode["base"]["liked_share"] == 0.0
+        assert by_mode["base"]["median_played_seconds"] == 30.0
+
+
+def test_rate_limit_per_session(rec, tmp_path: Path):
+    settings = Settings(
+        artifacts_dir=tmp_path / "artifacts",
+        db_path=tmp_path / "rl.sqlite3",
+        frontend_dist=tmp_path / "no-dist",
+        rate_limit_requests=3,
+        rate_limit_window_seconds=60.0,
+    )
+    with TestClient(create_app(settings, recommender=rec)) as client:
+        s1 = client.post("/api/sessions", json={"mode": "personal"}).json()["session_id"]
+        s2 = client.post("/api/sessions", json={"mode": "personal"}).json()["session_id"]
+
+        for _ in range(3):
+            assert client.post(f"/api/sessions/{s1}/next").status_code == 200
+
+        blocked = client.post(f"/api/sessions/{s1}/next")
+        assert blocked.status_code == 429
+        assert blocked.json()["code"] == "rate_limited"
+        assert int(blocked.headers["retry-after"]) >= 1
+
+        # Другая сессия не затронута
+        assert client.post(f"/api/sessions/{s2}/next").status_code == 200
+
+
+def test_cli_export_csv_and_backup(rec, tmp_path: Path):
+    db_path = tmp_path / "app.sqlite3"
+    settings = Settings(artifacts_dir=tmp_path / "artifacts", db_path=db_path, frontend_dist=tmp_path / "no-dist")
+
+    with TestClient(create_app(settings, recommender=rec)) as client:
+        sid = client.post("/api/sessions", json={"genres": ["race"], "mode": "personal"}).json()["session_id"]
+        app_id = client.post(f"/api/sessions/{sid}/next").json()["card"]["app_id"]
+        client.post(f"/api/sessions/{sid}/answers", json={"app_id": app_id, "answer": "interesting", "next": False})
+        client.post(
+            f"/api/sessions/{sid}/results",
+            json={"app_id": app_id, "liked": True, "played_seconds": 95, "note": "Иван test@example.com"},
+        )
+
+    csv_path = tmp_path / "exports" / "results.csv"
+    assert api_cli_main(["export", "--db", str(db_path), "--out", str(csv_path)]) == 0
+    with csv_path.open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 1
+    assert rows[0]["session_id"] == sid
+    assert rows[0]["app_id"] == str(app_id)
+    assert rows[0]["mode"] == "personal"
+    assert rows[0]["manual_mode"] == "1"
+    assert rows[0]["genres"] == "race"
+    assert rows[0]["answer"] == "interesting"
+    assert rows[0]["liked"] == "1"
+    assert rows[0]["played_seconds"] == "95"
+    assert "note" not in rows[0]
+    assert "test@example.com" not in csv_path.read_text(encoding="utf-8")
+
+    backup_path = tmp_path / "backups" / "app-backup.sqlite3"
+    assert api_cli_main(["backup", "--db", str(db_path), "--out", str(backup_path)]) == 0
+    restored = Database(backup_path)
+    try:
+        with restored.read() as conn:
+            res = restored.list_results(conn, sid)
+            assert len(res) == 1
+            assert res[0].app_id == app_id
+            assert res[0].liked is True
+    finally:
+        restored.close()

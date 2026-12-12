@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator
 
 Mode = Literal["personal", "base"]
 AnswerValue = Literal["interesting", "not_interesting"]
@@ -141,3 +141,49 @@ class AnswerCreate(BaseModel):
 class AnswerResultSchema(BaseModel):
     profile: ProfileSchema
     next: NextCardSchema | None = None
+
+
+class PlayResultCreate(BaseModel):
+    app_id: int
+    liked: StrictBool
+    played_seconds: int | None = Field(default=None, ge=0, le=86400)
+    note: str | None = Field(default=None, max_length=500)
+
+    @field_validator("app_id", "played_seconds", mode="before")
+    @classmethod
+    def _reject_bool_int(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("ожидается целое число")
+        return value
+
+
+class PlayResultSchema(BaseModel):
+    id: int
+    session_id: UUID
+    app_id: int
+    liked: bool
+    played_seconds: int | None
+    note: str | None
+    mode: Mode
+    position: int
+    created_at: str
+
+
+class PlayResultCreatedSchema(BaseModel):
+    result: PlayResultSchema
+    profile: ProfileSchema
+
+
+class ModeStatsSchema(BaseModel):
+    mode: Mode
+    sessions: int
+    cards: int
+    interesting_share: float
+    results: int
+    liked_share: float
+    median_played_seconds: float | None
+
+
+class StatsSchema(BaseModel):
+    modes: list[ModeStatsSchema]
+    updated_at: str

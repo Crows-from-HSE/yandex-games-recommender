@@ -6,6 +6,9 @@ import logging
 import math
 import secrets
 import sqlite3
+import threading
+import time
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -21,7 +24,7 @@ from recommender.data import COLLECTIONS
 from recommender.model import ARTIFACT_VERSION, Recommender
 
 from .config import Settings
-from .db import Database, SessionRecord, effective_signals
+from .db import Database, ResultRecord, SessionRecord, effective_signals, utc_now
 from .schemas import (
     AnswerCreate,
     AnswerResultSchema,
@@ -30,7 +33,11 @@ from .schemas import (
     GenreSchema,
     HealthResponse,
     ModelHealth,
+    ModeStatsSchema,
     NextCardSchema,
+    PlayResultCreate,
+    PlayResultCreatedSchema,
+    PlayResultSchema,
     ProfileMapSchema,
     ProfileSchema,
     ProfileStage,
@@ -38,6 +45,7 @@ from .schemas import (
     SessionSchema,
     SessionStateSchema,
     ShownItemSchema,
+    StatsSchema,
 )
 
 log = logging.getLogger(__name__)
@@ -53,11 +61,54 @@ _HTTP_ERROR_CODES = {
 
 
 class ApiError(Exception):
-    def __init__(self, status_code: int, code: str, message: str) -> None:
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
+        self.headers = headers
+
+
+class SessionRateLimiter:
+    """Ограничение частоты запросов на сессию (скользящее окно в памяти)."""
+
+    def __init__(self, max_requests: int, window_seconds: float) -> None:
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+        self._hits: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def check(self, key: str) -> None:
+        if self.max_requests <= 0 or self.window_seconds <= 0:
+            return
+        now = time.monotonic()
+        cutoff = now - self.window_seconds
+        with self._lock:
+            if len(self._hits) > 10_000:
+                stale = [k for k, q in self._hits.items() if not q or q[-1] <= cutoff]
+                for k in stale:
+                    del self._hits[k]
+            hits = self._hits.get(key)
+            if hits is None:
+                hits = deque()
+                self._hits[key] = hits
+            while hits and hits[0] <= cutoff:
+                hits.popleft()
+            if len(hits) >= self.max_requests:
+                retry_after = max(1, math.ceil(hits[0] + self.window_seconds - now))
+                raise ApiError(
+                    429,
+                    "rate_limited",
+                    "Слишком много запросов для этой сессии, попробуйте позже",
+                    headers={"Retry-After": str(retry_after)},
+                )
+            hits.append(now)
 
 
 def _card_from_recommender(rec: Recommender, app_id: int) -> CardSchema:
@@ -90,6 +141,20 @@ def _session_schema(record: SessionRecord) -> SessionSchema:
     )
 
 
+def _result_schema(record: ResultRecord) -> PlayResultSchema:
+    return PlayResultSchema(
+        id=record.id,
+        session_id=UUID(record.session_id),
+        app_id=record.app_id,
+        liked=record.liked,
+        played_seconds=record.played_seconds,
+        note=record.note,
+        mode=record.mode,  # type: ignore[arg-type]
+        position=record.position,
+        created_at=record.created_at,
+    )
+
+
 def _profile_stage(session: SessionRecord, liked_count: int) -> ProfileStage:
     if session.mode == "personal" and liked_count > 0:
         return "personal"
@@ -114,6 +179,14 @@ def _minimal_profile(
         closest_games=[],
         map=ProfileMapSchema(profile=None, liked=[], disliked=[]),
     )
+
+
+def _profile_in_tx(conn: sqlite3.Connection, db: Database, session: SessionRecord) -> ProfileSchema:
+    impressions = db.list_impressions(conn, session.session_id)
+    answers = db.list_answers(conn, session.session_id)
+    results = db.list_results(conn, session.session_id)
+    liked_ids, disliked_ids = effective_signals(answers, results)
+    return _minimal_profile(session, len(liked_ids), len(disliked_ids), len(impressions))
 
 
 def _next_card_in_tx(
@@ -173,6 +246,7 @@ def _register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content=ErrorResponse(code=exc.code, message=exc.message).model_dump(),
+            headers=exc.headers,
         )
 
     @app.exception_handler(RequestValidationError)
@@ -224,6 +298,10 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         active_settings = settings or Settings.from_env()
         app.state.settings = active_settings
+        app.state.limiter = SessionRateLimiter(
+            active_settings.rate_limit_requests,
+            active_settings.rate_limit_window_seconds,
+        )
         app.state.recommender = (
             recommender if recommender is not None else Recommender.load(active_settings.artifacts_dir)
         )
@@ -333,6 +411,7 @@ def create_app(
         rec: Recommender = app.state.recommender
         database: Database = app.state.db
         sid = str(session_id)
+        app.state.limiter.check(sid)
         with database.transaction() as conn:
             record = database.get_session(conn, sid)
             if record is None:
@@ -349,6 +428,7 @@ def create_app(
         rec: Recommender = app.state.recommender
         database: Database = app.state.db
         sid = str(session_id)
+        app.state.limiter.check(sid)
         with database.transaction() as conn:
             record = database.get_session(conn, sid)
             if record is None:
@@ -358,16 +438,76 @@ def create_app(
 
             database.upsert_answer(conn, sid, payload.app_id, payload.answer)
             next_item = _next_card_in_tx(conn, database, rec, record) if payload.next else None
-
-            impressions = database.list_impressions(conn, sid)
-            answers = database.list_answers(conn, sid)
-            results = database.list_results(conn, sid)
-            liked_ids, disliked_ids = effective_signals(answers, results)
-            profile = _minimal_profile(record, len(liked_ids), len(disliked_ids), len(impressions))
+            profile = _profile_in_tx(conn, database, record)
 
         if next_item is not None:
             return AnswerResultSchema(profile=profile, next=next_item)
         return AnswerResultSchema(profile=profile)
+
+    @app.post(
+        "/api/sessions/{session_id}/results",
+        response_model=PlayResultCreatedSchema,
+        status_code=201,
+        tags=["Результаты"],
+    )
+    def create_result(session_id: UUID, payload: PlayResultCreate) -> PlayResultCreatedSchema:
+        database: Database = app.state.db
+        sid = str(session_id)
+        app.state.limiter.check(sid)
+        with database.transaction() as conn:
+            record = database.get_session(conn, sid)
+            if record is None:
+                raise ApiError(404, "not_found", f"Сессия {sid} не найдена")
+            if not database.has_impression(conn, sid, payload.app_id):
+                raise ApiError(409, "not_shown", f"Игра {payload.app_id} не показывалась в этой сессии")
+
+            saved = database.upsert_result(
+                conn,
+                sid,
+                payload.app_id,
+                payload.liked,
+                payload.played_seconds,
+                payload.note,
+            )
+            profile = _profile_in_tx(conn, database, record)
+
+        return PlayResultCreatedSchema(result=_result_schema(saved), profile=profile)
+
+    @app.get(
+        "/api/sessions/{session_id}/results",
+        response_model=list[PlayResultSchema],
+        tags=["Результаты"],
+    )
+    def list_results(session_id: UUID) -> list[PlayResultSchema]:
+        database: Database = app.state.db
+        sid = str(session_id)
+        with database.read() as conn:
+            record = database.get_session(conn, sid)
+            if record is None:
+                raise ApiError(404, "not_found", f"Сессия {sid} не найдена")
+            rows = database.list_results(conn, sid, order_by="created")
+        return [_result_schema(r) for r in rows]
+
+    @app.get("/api/stats", response_model=StatsSchema, tags=["Результаты"])
+    def get_stats() -> StatsSchema:
+        database: Database = app.state.db
+        with database.read() as conn:
+            rows = database.live_stats(conn)
+        return StatsSchema(
+            modes=[
+                ModeStatsSchema(
+                    mode=r.mode,  # type: ignore[arg-type]
+                    sessions=r.sessions,
+                    cards=r.cards,
+                    interesting_share=r.interesting_share,
+                    results=r.results,
+                    liked_share=r.liked_share,
+                    median_played_seconds=r.median_played_seconds,
+                )
+                for r in rows
+            ],
+            updated_at=utc_now(),
+        )
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def serve_frontend(full_path: str) -> FileResponse:

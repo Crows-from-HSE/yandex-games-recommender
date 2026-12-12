@@ -30,6 +30,8 @@ class Settings:
     db_path: Path = Path("data/app.sqlite3")
     frontend_dist: Path = Path("frontend/dist")
     cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
+    rate_limit_requests: int = 120
+    rate_limit_window_seconds: float = 60.0
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -40,9 +42,13 @@ class Settings:
             os.environ.get("CORS_ORIGINS"),
             (os.environ.get("DEMO_URL"), os.environ.get("PUBLIC_BASE_URL"), os.environ.get("FRONTEND_URL")),
         )
+        rate_limit_requests = int(os.environ.get("RATE_LIMIT_REQUESTS", "120"))
+        rate_limit_window_seconds = float(os.environ.get("RATE_LIMIT_WINDOW_SECONDS", "60"))
         return cls(
             artifacts_dir=artifacts_dir,
             db_path=Path(db_raw),
             frontend_dist=frontend_dist,
             cors_origins=cors_origins,
+            rate_limit_requests=rate_limit_requests,
+            rate_limit_window_seconds=rate_limit_window_seconds,
         )
