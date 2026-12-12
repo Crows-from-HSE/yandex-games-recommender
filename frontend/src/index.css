@@ -1,14 +1,25 @@
 :root {
-  --bg: #16161b;
-  --panel: #202027;
-  --line: #2f2f39;
+  --bg: #121217;
+  --surface: #1b1b22;
+  --surface-2: #25252e;
+  --line: #31313c;
   --text: #f2f2f5;
-  --muted: #9a9aa8;
+  --muted: #9d9dad;
   --accent: #7b5cff;
+  --accent-strong: #6947ff;
+  --accent-soft: rgb(123 92 255 / 0.18);
+  --accent-text: #bcadff;
+  --yes: #4ade80;
+  --no: #ff6b6b;
+  --warn: #f0b25a;
+  --warn-soft: rgb(240 178 90 / 0.15);
+  --danger-soft: rgb(255 107 107 / 0.14);
+  --panel: var(--surface); /* старое имя для окна игры */
+  --header-h: 56px;
   color-scheme: dark;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 15px;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--text);
   background: var(--bg);
 }
@@ -19,20 +30,56 @@
 
 body {
   margin: 0;
+  background: var(--bg);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.2;
 }
 
 button {
   font: inherit;
   color: inherit;
-  background: var(--panel);
+  background: var(--surface-2);
   border: 1px solid var(--line);
   cursor: pointer;
 }
 
-button:hover {
+button:hover:not(:disabled) {
   border-color: var(--muted);
 }
 
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 a {
-  color: #a995ff;
+  color: var(--accent-text);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 13px;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.link-button:hover:not(:disabled) {
+  text-decoration: underline;
 }

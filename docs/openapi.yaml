@@ -20,8 +20,8 @@ info:
 
     **Окно игры.** Страницы `yandex.ru/games/app/...` отдают `X-Frame-Options: SAMEORIGIN`
     (проверено 2026-12-11), поэтому `play_url` нельзя встроить в iframe на нашем домене —
-    браузер заблокирует. Для стенда: открывать `play_url` в соседнем окне
-    (`window.open`) или в новой вкладке; встраивание — отдельная проверка.
+    браузер заблокирует. На стенде игра открывается в окне `game_browser` (Chromium на сервере,
+    картинка — в canvas, `docs/game-window.md`); запасной путь — `play_url` в новой вкладке.
 
     **Таблицы в БД** (SQLite в томе на стенде):
     - `sessions` — id, режим (`personal` / `base`), выбран ли режим вручную, жанры, время;
@@ -404,7 +404,7 @@ components:
         play_url:
           type: string
           format: uri
-          description: страница игры; в iframe на нашем домене не открывается (X-Frame-Options), только окном или вкладкой
+          description: страница игры; в iframe на нашем домене не открывается (X-Frame-Options) — окно game_browser или новая вкладка
           example: https://yandex.ru/games/app/295738
         developer_id: { type: [integer, "null"] }
         rating: { type: [number, "null"], description: "средняя оценка; null — Яндекс скрывает её до 10 оценок" }
@@ -618,7 +618,7 @@ components:
       properties:
         app_id: { type: integer, example: 272081 }
         title: { type: string, example: "М5 Асфальт 8: Дикие шашки" }
-        similarity: { type: number, minimum: -1, maximum: 1, example: "0.71, description: косинус векторов" }
+        similarity: { type: number, minimum: -1, maximum: 1, example: 0.71, description: "косинус векторов" }
         via:
           type: string
           enum: [hybrid, content, cf]
