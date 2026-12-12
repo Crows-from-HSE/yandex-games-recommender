@@ -30,6 +30,12 @@ export function Header({ stand, route, go, jury, setJury, theme = 'light', onTog
     }
   }
 
+  const editGenres = () => {
+    close()
+    go('feed')
+    stand.editGenres()
+  }
+
   const pickMode = (mode: Mode) => {
     close()
     go('feed')
@@ -49,6 +55,11 @@ export function Header({ stand, route, go, jury, setJury, theme = 'light', onTog
         <a href="#/liked" aria-current={route === 'liked' ? 'page' : undefined}>
           Понравившиеся{liked ? <span className="stand__count">{liked}</span> : null}
         </a>
+        {stand.session && (
+          <a href="#/journal" aria-current={route === 'journal' ? 'page' : undefined}>
+            Журнал
+          </a>
+        )}
         <a href="#/stats" aria-current={route === 'stats' ? 'page' : undefined}>
           Живой тест
         </a>
@@ -105,6 +116,10 @@ export function Header({ stand, route, go, jury, setJury, theme = 'light', onTog
             </button>
           ))}
           <p className="menu__hint">Новая сессия с теми же жанрами. Режим, выбранный вручную, в живой тест не идёт.</p>
+          <hr />
+          <button type="button" disabled={!stand.session} onClick={editGenres}>
+            Изменить жанры
+          </button>
           <hr />
           <label className="menu__check">
             <input type="checkbox" checked={jury} onChange={(event) => setJury(event.target.checked)} />

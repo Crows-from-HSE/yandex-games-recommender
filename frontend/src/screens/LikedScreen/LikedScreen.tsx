@@ -42,6 +42,7 @@ export function LikedScreen({ stand }: Props) {
       <PlayView
         card={playing}
         onClose={() => setPlaying(null)}
+        onExternal={() => stand.launch(playing.app_id, 'link')}
         onRate={async (liked, seconds) => {
           if (await stand.rate(playing.app_id, liked, seconds)) {
             setPlaying(null)
@@ -90,7 +91,14 @@ export function LikedScreen({ stand }: Props) {
                   <span className="pill pill--accent">понравилась после игры · {formatDuration(seconds.get(card.app_id))}</span>
                 )}
               </div>
-              <button type="button" className="btn btn--primary" onClick={() => setPlaying(card)}>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => {
+                  stand.launch(card.app_id, 'window')
+                  setPlaying(card)
+                }}
+              >
                 ▶ Играть
               </button>
             </li>

@@ -11,6 +11,8 @@ type Props = {
   title?: string
   onRate?: (rating: PlayRating) => void
   onClose?: () => void
+  /** Игрок ушёл играть на Яндекс Игры по ссылке — для журнала переходов. */
+  onExternal?: () => void
 }
 
 const RESIZE_DEBOUNCE_MS = 200
@@ -28,7 +30,7 @@ const OVERLAY: Partial<Record<BrowserStatus, { text: string; action?: 'reconnect
  * Окно Яндекс Игр внутри стенда: настоящая страница игры открыта в Chromium на сервере,
  * сюда приходит картинка, а мышь и клавиатура уходят обратно. Оценка — наша логика поверх.
  */
-export function GameWindow({ appId, title, onRate, onClose }: Props) {
+export function GameWindow({ appId, title, onRate, onClose, onExternal }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const browser = useGameBrowser(appId, canvasRef)
@@ -170,7 +172,7 @@ export function GameWindow({ appId, title, onRate, onClose }: Props) {
           <ReloadIcon size={16} />
         </button>
         <span className="game-window__title">{shownTitle || 'Яндекс Игры'}</span>
-        <a className="game-window__external" href={yandexGameUrl(appId)} target="_blank" rel="noopener noreferrer">
+        <a className="game-window__external" href={yandexGameUrl(appId)} target="_blank" rel="noopener noreferrer" onClick={onExternal}>
           <span>Открыть на Яндекс Играх</span>
           <ExternalLinkIcon size={14} />
         </a>
@@ -199,7 +201,7 @@ export function GameWindow({ appId, title, onRate, onClose }: Props) {
                 <button type="button" onClick={browser.reconnect}>
                   Открыть окно снова
                 </button>
-                <a href={yandexGameUrl(appId)} target="_blank" rel="noopener noreferrer">
+                <a href={yandexGameUrl(appId)} target="_blank" rel="noopener noreferrer" onClick={onExternal}>
                   Играть на Яндекс Играх ↗
                 </a>
               </div>

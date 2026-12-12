@@ -6,13 +6,20 @@ type Props = {
   card: Card
   onClose: () => void
   onRate: (liked: boolean, playedSeconds: number) => void
+  onExternal?: () => void
 }
 
 /** Игра в окне стенда. Ответ «понравилась?» под окном — результат игры (POST /results). */
-export function PlayView({ card, onClose, onRate }: Props) {
+export function PlayView({ card, onClose, onRate, onExternal }: Props) {
   return (
     <section className="play-view" aria-label={`Игра «${card.title}»`}>
-      <GameWindow appId={card.app_id} title={card.title} onClose={onClose} onRate={(r) => onRate(r.liked, r.played_seconds)} />
+      <GameWindow
+        appId={card.app_id}
+        title={card.title}
+        onClose={onClose}
+        onExternal={onExternal}
+        onRate={(r) => onRate(r.liked, r.played_seconds)}
+      />
     </section>
   )
 }

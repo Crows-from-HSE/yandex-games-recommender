@@ -31,4 +31,18 @@ describe('Onboarding', () => {
     await waitFor(() => expect(container.querySelectorAll('.genre').length).toBe(2))
     await expectNoA11yViolations(container)
   })
+
+  it('edits genres of a running session: prefilled, save and cancel', async () => {
+    const onStart = vi.fn()
+    const onCancel = vi.fn()
+    render(<Onboarding api={makeApi()} busy={false} onStart={onStart} initial={['race']} onCancel={onCancel} />)
+
+    expect(screen.getByRole('heading', { name: 'Изменить жанры' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Гонки/ })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: /Гонки/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить без жанров' }))
+    expect(onStart).toHaveBeenCalledWith([])
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+    expect(onCancel).toHaveBeenCalled()
+  })
 })

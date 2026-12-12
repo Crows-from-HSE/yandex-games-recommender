@@ -231,6 +231,51 @@ class AnswerCreate(BaseModel):
         return value
 
 
+LaunchSource = Literal["window", "link"]
+
+
+class SessionGenresUpdate(BaseModel):
+    genres: list[str] = Field(default_factory=list, max_length=10)
+
+
+class LaunchCreate(BaseModel):
+    app_id: int
+    source: LaunchSource = "window"
+
+    @field_validator("app_id", mode="before")
+    @classmethod
+    def _reject_bool_app_id(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("app_id должен быть целым числом")
+        return value
+
+
+class LaunchSchema(BaseModel):
+    id: int
+    app_id: int
+    source: LaunchSource
+    created_at: str
+
+
+class JournalEventSchema(BaseModel):
+    at: str
+    kind: Literal["impression", "answer", "result", "launch", "genres"]
+    position: int | None = None
+    app_id: int | None = None
+    title: str | None = None
+    answer: AnswerValue | None = None
+    liked: bool | None = None
+    played_seconds: int | None = None
+    source: LaunchSource | None = None
+    genres: list[str] | None = None
+    replaced_app_id: int | None = None
+
+
+class JournalSchema(BaseModel):
+    session_id: UUID
+    events: list[JournalEventSchema]
+
+
 class AnswerResultSchema(BaseModel):
     profile: ProfileSchema
     next: NextCardSchema | None = None

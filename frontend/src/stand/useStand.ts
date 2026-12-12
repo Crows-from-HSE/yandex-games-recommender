@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, connectApi, type Api } from '../api/client'
-import type { Answer, Card, Explanation, Mode, NextCard, Profile, Session } from '../api/types'
+import type { Answer, Card, Explanation, LaunchSource, Mode, NextCard, Profile, Session } from '../api/types'
 import { sessionStore } from './storage'
 
-export type StandView = 'boot' | 'onboarding' | 'feed'
+export type StandView = 'boot' | 'onboarding' | 'genres' | 'feed'
 
 export type StandError = { message: string; retry: () => void }
 
@@ -199,6 +199,40 @@ export function useStand() {
     void run(task)
   }, [api, session, restart, run])
 
+  /**
+   * Смена жанров без сброса (ТЗ): ответы, понравившиеся и результаты остаются; карточку без ответа
+   * сервер подбирает заново уже с новыми жанрами.
+   */
+  const changeGenres = useCallback(
+    (genres: string[]) => {
+      if (!api || !session) return
+      const task = async () => {
+        const updated = await api.changeGenres(session.session_id, genres)
+        setSession(updated)
+        setExplanation(null)
+        applyNext(await api.next(updated.session_id))
+        setView('feed')
+      }
+      void run(task)
+    },
+    [api, session, run, applyNext],
+  )
+
+  const editGenres = useCallback(() => {
+    if (session) setView('genres')
+  }, [session])
+
+  const cancelGenres = useCallback(() => setView(session ? 'feed' : 'onboarding'), [session])
+
+  /** Переход в игру — в журнал. Не мешает игре: если запись не удалась, игра всё равно открывается. */
+  const launch = useCallback(
+    (appId: number, source: LaunchSource) => {
+      if (!api || !session) return
+      api.launch(session.session_id, appId, source).catch(() => undefined)
+    },
+    [api, session],
+  )
+
   /** Переключатель «Наша модель / Популярное»: новая сессия с теми же жанрами и ручным режимом. */
   const switchMode = useCallback((mode: Mode) => start(session?.genres ?? [], mode), [start, session])
 
@@ -236,6 +270,10 @@ export function useStand() {
     restart,
     reset,
     switchMode,
+    changeGenres,
+    editGenres,
+    cancelGenres,
+    launch,
     cardFor,
   }
 }

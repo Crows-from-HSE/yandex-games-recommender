@@ -52,6 +52,38 @@ def backup_db(db_path: Path, out_path: Path) -> None:
         db.close()
 
 
+JOURNAL_COLUMNS = (
+    "session_id",
+    "at",
+    "kind",
+    "position",
+    "app_id",
+    "answer",
+    "liked",
+    "played_seconds",
+    "source",
+    "genres",
+    "replaced_app_id",
+)
+
+
+def export_journal(db_path: Path, out_path: Path) -> int:
+    """Журнал по ТЗ всех сессий в CSV: показы, ответы, результаты, переходы в игры, смены жанров."""
+    db = Database(db_path)
+    try:
+        with db.read() as conn:
+            rows = db.journal(conn)
+    finally:
+        db.close()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=JOURNAL_COLUMNS, extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({**row, "genres": ";".join(row["genres"]) if "genres" in row else ""})
+    return len(rows)
+
+
 def reset_db(db_path: Path) -> int:
     """Удалить все сессии (обнулить живой тест). Возвращает число удалённых сессий."""
     db = Database(db_path)
@@ -75,11 +107,18 @@ def main(argv: list[str] | None = None) -> int:
     p_backup.add_argument("--db", type=Path, default=default_db, help="путь к SQLite-базе")
     p_backup.add_argument("--out", type=Path, required=True, help="файл бэкапа")
 
+    p_journal = sub.add_parser("journal", help="выгрузить журнал событий всех сессий в CSV")
+    p_journal.add_argument("--db", type=Path, default=default_db, help="путь к SQLite-базе")
+    p_journal.add_argument("--out", type=Path, required=True, help="выходной CSV-файл")
+
     p_reset = sub.add_parser("reset", help="удалить все сессии и обнулить живой тест (необратимо)")
     p_reset.add_argument("--db", type=Path, default=default_db, help="путь к SQLite-базе")
     p_reset.add_argument("--yes", action="store_true", help="подтвердить удаление")
 
     args = parser.parse_args(argv)
+    if args.command == "journal":
+        print(f"Выгружено событий: {export_journal(args.db, args.out)} -> {args.out}")
+        return 0
     if args.command == "reset":
         if not args.yes:
             print("Удалит все сессии, ответы и результаты. Повторите с --yes.", file=sys.stderr)

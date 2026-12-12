@@ -4,16 +4,24 @@ import type { Genre } from '../../api/types'
 import { formatNumber } from '../../ui/labels'
 import './Onboarding.css'
 
-type Props = { api: Api; busy: boolean; onStart: (genres: string[]) => void }
+type Props = {
+  api: Api
+  busy: boolean
+  onStart: (genres: string[]) => void
+  /** Смена жанров в идущей сессии: выбранные сейчас жанры и «Отмена». */
+  initial?: string[]
+  onCancel?: () => void
+}
 
 const MAX_GENRES = 10
 
-/** Первый экран: жанры из GET /api/genres, можно выбрать несколько или пропустить. */
-export function Onboarding({ api, busy, onStart }: Props) {
+/** Первый экран: жанры из GET /api/genres, можно выбрать несколько или пропустить. Он же — смена жанров. */
+export function Onboarding({ api, busy, onStart, initial, onCancel }: Props) {
+  const editing = onCancel !== undefined
   const [genres, setGenres] = useState<Genre[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [picked, setPicked] = useState<string[]>([])
+  const [picked, setPicked] = useState<string[]>(initial ?? [])
 
   useEffect(() => {
     let alive = true
@@ -31,10 +39,11 @@ export function Onboarding({ api, busy, onStart }: Props) {
 
   return (
     <section className="onboarding">
-      <h1>Во что сыграть дальше?</h1>
+      <h1>{editing ? 'Изменить жанры' : 'Во что сыграть дальше?'}</h1>
       <p className="onboarding__lead">
-        Покажем игры по одной. Отвечайте «интересно» или «неинтересно» — подборка будет подстраиваться под вас с каждым
-        ответом. Чтобы начать точнее, выберите жанры, которые нравятся.
+        {editing
+          ? 'Ответы, понравившиеся и результаты игр останутся — поменяется только стартовый вклад жанров в профиль. Текущую карточку без ответа подберём заново.'
+          : 'Покажем игры по одной. Отвечайте «интересно» или «неинтересно» — подборка будет подстраиваться под вас с каждым ответом. Чтобы начать точнее, выберите жанры, которые нравятся.'}
       </p>
 
       {failed ? (
@@ -71,14 +80,25 @@ export function Onboarding({ api, busy, onStart }: Props) {
         </ul>
       )}
 
-      <div className="onboarding__actions">
-        <button type="button" className="btn btn--primary" disabled={busy || !picked.length} onClick={() => onStart(picked)}>
-          {picked.length ? `Начать: ${picked.length} из ${MAX_GENRES}` : 'Выберите жанры'}
-        </button>
-        <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => onStart([])}>
-          Пропустить — начать с популярного
-        </button>
-      </div>
+      {editing ? (
+        <div className="onboarding__actions">
+          <button type="button" className="btn btn--primary" disabled={busy || !genres} onClick={() => onStart(picked)}>
+            {picked.length ? `Сохранить: ${picked.length} из ${MAX_GENRES}` : 'Сохранить без жанров'}
+          </button>
+          <button type="button" className="btn btn--ghost" disabled={busy} onClick={onCancel}>
+            Отмена
+          </button>
+        </div>
+      ) : (
+        <div className="onboarding__actions">
+          <button type="button" className="btn btn--primary" disabled={busy || !picked.length} onClick={() => onStart(picked)}>
+            {picked.length ? `Начать: ${picked.length} из ${MAX_GENRES}` : 'Выберите жанры'}
+          </button>
+          <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => onStart([])}>
+            Пропустить — начать с популярного
+          </button>
+        </div>
+      )}
     </section>
   )
 }

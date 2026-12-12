@@ -127,7 +127,12 @@ export interface paths {
         delete: operations["deleteSession"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Сменить жанры без сброса профиля
+         * @description Ответы, результаты и понравившиеся остаются; меняется старт профиля по жанрам. Карточка без ответа
+         *     (если она есть) подбирается заново уже с новыми жанрами. Смена пишется в журнал.
+         */
+        patch: operations["changeGenres"];
         trace?: never;
     };
     "/api/sessions/{session_id}/next": {
@@ -193,6 +198,47 @@ export interface paths {
          *     заменяет прежний результат.
          */
         post: operations["createResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/launches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Переход в игру — для журнала
+         * @description Пишется, когда игрок открыл игру: «Играть» в окне стенда (`window`) или ссылкой на Яндекс Игры (`link`).
+         *     Переход — не доказательство, что игрок играл (как и сказано в ТЗ); играл ли и понравилось ли — `/results`.
+         */
+        post: operations["createLaunch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{session_id}/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Журнал сессии
+         * @description Показы, ответы, результаты игр, переходы в игры и смены жанров — по времени (требование ТЗ).
+         */
+        get: operations["getJournal"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -381,6 +427,54 @@ export interface components {
             genres: string[];
             /** Format: date-time */
             created_at: string;
+        };
+        SessionGenresUpdate: {
+            /** @description name жанров из `/api/genres`; пусто — без жанров */
+            genres?: string[];
+        };
+        LaunchCreate: {
+            app_id: number;
+            /**
+             * @description `window` — «Играть» в окне стенда, `link` — ссылка на Яндекс Игры
+             * @default window
+             * @enum {string}
+             */
+            source?: "window" | "link";
+        };
+        Launch: {
+            id: number;
+            app_id: number;
+            /** @enum {string} */
+            source: "window" | "link";
+            /** Format: date-time */
+            created_at: string;
+        };
+        JournalEvent: {
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description показ, ответ на карточку, результат игры, переход в игру, смена жанров
+             * @enum {string}
+             */
+            kind: "impression" | "answer" | "result" | "launch" | "genres";
+            /** @description номер карточки (у показа) */
+            position?: number;
+            app_id?: number;
+            title?: string;
+            /** @enum {string} */
+            answer?: "interesting" | "not_interesting";
+            liked?: boolean;
+            played_seconds?: number | null;
+            /** @enum {string} */
+            source?: "window" | "link";
+            genres?: string[];
+            /** @description у смены жанров — карточка без ответа, которую подобрали заново */
+            replaced_app_id?: number;
+        };
+        Journal: {
+            /** Format: uuid */
+            session_id: string;
+            events: components["schemas"]["JournalEvent"][];
         };
         SessionState: {
             session: components["schemas"]["Session"];
@@ -863,6 +957,41 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    changeGenres: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "genres": [
+                 *         "race"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["SessionGenresUpdate"];
+            };
+        };
+        responses: {
+            /** @description жанры изменены */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Invalid"];
+        };
+    };
     nextCard: {
         parameters: {
             query?: never;
@@ -981,6 +1110,64 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["NotShown"];
             422: components["responses"]["Invalid"];
+        };
+    };
+    createLaunch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "app_id": 295738,
+                 *       "source": "window"
+                 *     }
+                 */
+                "application/json": components["schemas"]["LaunchCreate"];
+            };
+        };
+        responses: {
+            /** @description переход записан */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Launch"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["NotShown"];
+            422: components["responses"]["Invalid"];
+        };
+    };
+    getJournal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: components["parameters"]["SessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description журнал */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Journal"];
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     getProfile: {
