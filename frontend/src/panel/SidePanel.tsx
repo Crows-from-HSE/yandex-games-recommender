@@ -18,6 +18,7 @@ type Props = { stand: Stand; jury: boolean }
 export function SidePanel({ stand, jury }: Props) {
   const { api, session, profile, explanation } = stand
   const [map, setMap] = useState<GameMap | null>(null)
+  const [mapMissing, setMapMissing] = useState(false)
   const [genres, setGenres] = useState<Genre[]>([])
   const [vector, setVector] = useState<Profile['vector'] | null>(null)
   const [open, setOpen] = useState(false)
@@ -25,7 +26,7 @@ export function SidePanel({ stand, jury }: Props) {
   useEffect(() => {
     if (!api) return
     let alive = true
-    api.map().then((m) => alive && setMap(m), () => undefined)
+    api.map().then((m) => alive && setMap(m), () => alive && setMapMissing(true))
     api.genres().then((g) => alive && setGenres(g), () => undefined)
     return () => {
       alive = false
@@ -65,7 +66,9 @@ export function SidePanel({ stand, jury }: Props) {
           {explanation ? (
             <ExplanationView explanation={explanation} cardFor={stand.cardFor} />
           ) : (
-            <p className="muted">Объяснение появится вместе с первой карточкой.</p>
+            <p className="muted">
+              {stand.current ? 'Сервер пока не присылает объяснение выбора.' : 'Объяснение появится вместе с первой карточкой.'}
+            </p>
           )}
         </section>
 
@@ -77,7 +80,13 @@ export function SidePanel({ stand, jury }: Props) {
         <section className="side-panel__section">
           <h3>Карта игр</h3>
           <p className="muted small">Похожие игры лежат рядом. Белая точка — ваш вкус: она сдвигается после каждого ответа.</p>
-          {map ? <GameMapCanvas map={map} profile={profile} genres={genres} /> : <div className="game-map__placeholder" />}
+          {map ? (
+            <GameMapCanvas map={map} profile={profile} genres={genres} />
+          ) : mapMissing ? (
+            <p className="muted small">Сервер пока не отдаёт карту игр.</p>
+          ) : (
+            <div className="game-map__placeholder" />
+          )}
         </section>
 
         {jury && (
