@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
+
 import numpy as np
 import pandas as pd
 import scipy.sparse as sp
@@ -14,6 +17,25 @@ CF_DIM = 128
 NOISY_TAG_SHARE = 1 / 3  # теги у трети каталога и больше («бесплатные», «без скачивания») — SEO-шум
 META_WEIGHT = 1.5  # вес жанров и тегов относительно слов описания
 META_DIM = 64  # жанры и теги отдельно, когда текст — эмбеддинги модели
+KEYWORDS_VOCAB = 6000  # слов в словаре «слов вкуса» (#43): самые частые однословные из TF-IDF
+_WORD = re.compile(r"^[a-zа-яё]{4,}$")
+
+
+@dataclass
+class Keywords:
+    """Обратная проекция LSA на словарь (#43): какие слова описаний стоят за контентным вектором."""
+
+    words: list[str]
+    loadings: np.ndarray  # dim × len(words): строки компонент LSA по этим словам
+
+    def top(self, content: np.ndarray, mean: np.ndarray, k: int = 8) -> list[dict]:
+        """Слова, к которым тянется контентный вектор сильнее, чем средний по каталогу."""
+        w = (content - mean) @ self.loadings.astype(np.float32)
+        best = np.argsort(-w)[:k]
+        best = best[w[best] > 0]
+        if not len(best):
+            return []
+        return [{"word": self.words[i], "weight": round(float(w[i] / w[best[0]]), 3)} for i in best]
 
 
 def _svd(m: sp.spmatrix, dim: int) -> TruncatedSVD:
@@ -40,11 +62,13 @@ def content_vectors(
     dim: int = CONTENT_DIM,
     text_emb: np.ndarray | None = None,
     meta_weight: float = META_WEIGHT,
-) -> np.ndarray:
+    with_keywords: bool = False,
+) -> np.ndarray | tuple[np.ndarray, Keywords | None]:
     """Контентные векторы игр: текст (название + описание) плюс жанры и теги.
 
     Без text_emb текст — TF-IDF, всё вместе сжимается LSA. С text_emb (эмбеддинги предобученной модели,
     строки в порядке games) текст берётся из них, а жанры и теги сжимаются LSA отдельно и приклеиваются.
+    with_keywords — вернуть ещё словарь для «слов вкуса» (None, если текст из эмбеддингов: слов там нет).
     """
     useful = tags[tags.games_count <= NOISY_TAG_SHARE * len(games)]
     tag_txt = useful.assign(t=lambda d: "tag_" + d.tag_id.astype(str)).groupby("app_id").t.agg(" ".join)
@@ -57,16 +81,40 @@ def content_vectors(
     meta_m = TfidfVectorizer(token_pattern=r"\S+", min_df=1 if small else 2).fit_transform(meta)
     if text_emb is not None:
         meta_dense = normalize(_svd(meta_m, META_DIM).transform(meta_m))
-        return normalize(np.hstack([normalize(text_emb), meta_weight * meta_dense]))
-    words = TfidfVectorizer(
+        vectors = normalize(np.hstack([normalize(text_emb), meta_weight * meta_dense]))
+        return (vectors, None) if with_keywords else vectors
+    vectorizer = TfidfVectorizer(
         min_df=1 if small else 3,
         max_df=1.0 if small else 0.3,
         max_features=60000,
         ngram_range=(1, 2),
         sublinear_tf=True,
-    ).fit_transform(text)
+    )
+    words = vectorizer.fit_transform(text)
     m = normalize(sp.hstack([words, meta_weight * meta_m]).tocsr())
-    return normalize(_svd(m, dim).transform(m))
+    svd = _svd(m, dim)
+    vectors = normalize(svd.transform(m))
+    if not with_keywords:
+        return vectors
+    # словарь — частые однословные термины (меньше idf — чаще); столбцы слов идут первыми в m
+    terms = vectorizer.get_feature_names_out()
+    cols = [j for j in np.argsort(vectorizer.idf_, kind="stable") if _WORD.match(terms[j])][:KEYWORDS_VOCAB]
+    return vectors, Keywords([str(terms[j]) for j in cols], svd.components_[:, cols].astype(np.float16))
+
+
+MAP_SAMPLE = 8000  # игр для PCA карты: на всём каталоге то же самое, но дольше
+
+
+def map_basis(vectors: np.ndarray, sample: int = MAP_SAMPLE, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """Карта игр для панели (#43): среднее и две главные компоненты векторов. Похожие игры лежат рядом,
+    а профиль проецируется так же, как игра."""
+    rows = np.random.default_rng(seed).permutation(len(vectors))[:sample]
+    mean = vectors.mean(axis=0)
+    _, _, vt = np.linalg.svd(vectors[rows] - mean, full_matrices=False)
+    comps = vt[:2]
+    # знак компонент у SVD произвольный — фиксируем, чтобы карта не переворачивалась от сборки к сборке
+    comps *= np.sign(comps[np.arange(len(comps)), np.abs(comps).argmax(axis=1)])[:, None]
+    return mean.astype(np.float32), comps.astype(np.float32)
 
 
 def cf_vectors(plays: pd.DataFrame, games: pd.DataFrame, dim: int = CF_DIM) -> np.ndarray:

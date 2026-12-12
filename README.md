@@ -54,6 +54,22 @@ cards[0].to_dict()  # app_id, title, description, genres, image, play_url, score
 
 `because_title` — игра из «интересно», на которую карточка похожа: для подписи «Потому что вам понравилась …». Если сходство слабое, поле пустое.
 
+Для боковой панели (#43) — карточка вместе с объяснением выбора и профиль, по схемам `Explanation`, `Profile` и `GameMap` из контракта:
+
+```python
+card, explanation = rec.recommend(liked, disliked, genres, shown, personal=True)  # None — игры кончились
+profile = rec.profile_view(liked, disliked, genres, shown, personal=True, include_vector=False)
+points = rec.game_map()  # GET /api/map: [{app_id, x, y, genre}, ...]
+```
+
+`recommend` выбирает ту же карточку, что `next(k=1)`, и объясняет её из того же прохода. В объяснении:
+- основание выбора;
+- похожие понравившиеся игры;
+- вклады реранкера;
+- место до последнего ответа (`rank_change`).
+
+Карточка с объяснением и профилем считается за 15 мс. Готовая модель для стенда лежит в GitHub Releases (`model-ГГГГ-ММ-ДД`); как собрать, выложить и забрать её — [docs/model-release.md](docs/model-release.md).
+
 Если в `data/export/` лежит `player_gender.csv` (`cd scraper && python -m yagames.gender ...`), сборка добавляет признак «доля девушек среди игроков игры», без него — пропуск.
 
 Выдача двухэтапная: формула отбирает 300 кандидатов, обученный реранкер (LightGBM) их упорядочивает. Если в `artifacts/` есть `ranker.txt`, реранкер включается сам; без него работает формула. После обновления модуля артефакты нужно пересобрать: `Recommender.load` проверяет их версию.

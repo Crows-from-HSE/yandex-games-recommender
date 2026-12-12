@@ -594,6 +594,31 @@ export interface components {
                 title?: string;
                 final?: number;
             }[];
+            /**
+             * @description Пример «почему поднялась» для защиты: место карточки до последнего ответа и сейчас — тот же
+             *     расчёт без этого ответа. null на первой карточке: ответов ещё не было.
+             */
+            rank_change?: {
+                /**
+                 * @description место до последнего ответа в той же выдаче (со штрафом за однообразие), с 1; null — тогда она не входила в кандидаты
+                 * @example 37
+                 */
+                before: number | null;
+                /**
+                 * @description место сейчас в той же выдаче; у показанной карточки — 1
+                 * @example 1
+                 */
+                after: number;
+                /** @description последний ответ, после которого пересчитали выдачу */
+                answer: {
+                    /** @example 272081 */
+                    app_id: number;
+                    /** @example М5 Асфальт 8: Дикие шашки */
+                    title: string;
+                    /** @enum {string} */
+                    answer: "interesting" | "not_interesting";
+                };
+            } | null;
         };
         Stats: {
             modes: {

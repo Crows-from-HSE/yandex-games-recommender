@@ -443,3 +443,27 @@
     transition: none;
   }
 }
+
+/* Место до последнего ответа и сейчас — пример «почему поднялась» */
+.rank-change {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.rank-change__numbers {
+  flex-shrink: 0;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--yes);
+}
+
+.rank-change__text {
+  color: var(--muted);
+  font-size: 13px;
+}

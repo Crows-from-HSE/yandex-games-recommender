@@ -25,6 +25,23 @@ export function ExplanationView({ explanation, cardFor, compact = false }: Props
       </div>
       <p className="why__summary">{explanation.summary}</p>
 
+      {explanation.rank_change && (
+        <div className="rank-change" aria-label="Как изменилось место карточки">
+          <span className="rank-change__numbers">
+            {explanation.rank_change.before == null ? '> топ' : formatNumber(explanation.rank_change.before)}
+            <span aria-hidden="true"> → </span>
+            {formatNumber(explanation.rank_change.after)}
+          </span>
+          <span className="rank-change__text">
+            {explanation.rank_change.before == null
+              ? 'до ответа не входила в кандидаты'
+              : `место до ответа и сейчас`}{' '}
+            — после «{explanation.rank_change.answer.answer === 'interesting' ? 'интересно' : 'неинтересно'}» на «
+            {explanation.rank_change.answer.title}»
+          </span>
+        </div>
+      )}
+
       {explanation.similar_to.length > 0 && (
         <div className="why__block">
           <h4>Похожа на</h4>
