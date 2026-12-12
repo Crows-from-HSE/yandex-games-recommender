@@ -105,11 +105,8 @@ def test_create_session_modes_and_validation(api_client, validate_response):
     s_auto = r.json()
     validate_response("/api/sessions", "post", 201, s_auto)
     assert s_auto["manual_mode"] is False
-    assert s_auto["mode"] in ("personal", "base")
+    assert s_auto["mode"] == "personal"  # по умолчанию — наша модель
     assert s_auto["genres"] == []
-
-    modes = {api_client.post("/api/sessions", json={}).json()["mode"] for _ in range(40)}
-    assert modes == {"personal", "base"}
 
     for bad_payload in (
         {"genres": ["nonexistent_genre"]},
@@ -119,6 +116,30 @@ def test_create_session_modes_and_validation(api_client, validate_response):
         r = api_client.post("/api/sessions", json=bad_payload)
         assert r.status_code == 422
         validate_response("/api/sessions", "post", 422, r.json())
+
+
+def test_session_mode_setting(rec, tmp_path: Path):
+    """SESSION_MODE: random — живой тест 50/50, base — популярное; mode в запросе всегда главнее."""
+    for setting, expected in (("random", {"personal", "base"}), ("base", {"base"})):
+        settings = Settings(
+            artifacts_dir=tmp_path / "artifacts",
+            db_path=tmp_path / f"{setting}.sqlite3",
+            frontend_dist=tmp_path / "x",
+            session_mode=setting,
+        )
+        with TestClient(create_app(settings, recommender=rec)) as client:
+            modes = {client.post("/api/sessions", json={}).json()["mode"] for _ in range(40)}
+            assert modes == expected
+            manual = client.post("/api/sessions", json={"mode": "personal"}).json()
+            assert manual["mode"] == "personal" and manual["manual_mode"] is True
+
+
+def test_session_mode_env_is_checked(monkeypatch):
+    monkeypatch.setenv("SESSION_MODE", "Random")
+    assert Settings.from_env().session_mode == "random"
+    monkeypatch.setenv("SESSION_MODE", "half")
+    with pytest.raises(ValueError):
+        Settings.from_env()
 
 
 def test_next_idempotent_without_answer_and_session_flow(api_client, validate_response):
@@ -482,6 +503,7 @@ def test_live_stats_excludes_manual_sessions(rec, tmp_path: Path, monkeypatch, v
         artifacts_dir=tmp_path / "artifacts",
         db_path=tmp_path / "stats.sqlite3",
         frontend_dist=tmp_path / "no-dist",
+        session_mode="random",  # живой тест: режим выбирает сервер
     )
     choices = iter(["personal", "base"])
     monkeypatch.setattr(secrets, "choice", lambda _seq: next(choices))
@@ -691,6 +713,55 @@ def test_explanations_snapshot_persists_and_base_mode(rec, tmp_path: Path, valid
     # Снимок объяснения читается из SQLite после перезапуска
     with TestClient(create_app(settings, recommender=rec)) as client2:
         assert client2.get(f"/api/sessions/{sid}/explanations/{app1}").json() == expl1
+
+
+def test_delete_session_resets_profile_and_stats(api_client):
+    """Полный сброс профиля: сессия со всеми ответами и результатами пропадает, сводка — без неё."""
+    sid = api_client.post("/api/sessions", json={"genres": ["race"]}).json()["session_id"]
+    card = api_client.post(f"/api/sessions/{sid}/next").json()["card"]
+    nxt = api_client.post(f"/api/sessions/{sid}/answers", json={"app_id": card["app_id"], "answer": "interesting"})
+    second = nxt.json()["next"]["card"]["app_id"]
+    api_client.post(f"/api/sessions/{sid}/results", json={"app_id": second, "liked": True})
+    before = {m["mode"]: m for m in api_client.get("/api/stats").json()["modes"]}
+    assert sum(m["sessions"] for m in before.values()) == 1
+
+    assert api_client.delete(f"/api/sessions/{sid}").status_code == 204
+    assert api_client.get(f"/api/sessions/{sid}").status_code == 404
+    assert api_client.get(f"/api/sessions/{sid}/results").status_code == 404
+    after = api_client.get("/api/stats").json()["modes"]
+    assert all(m["sessions"] == 0 and m["cards"] == 0 and m["results"] == 0 for m in after)
+    again = api_client.delete(f"/api/sessions/{sid}")
+    assert again.status_code == 404 and again.json()["code"] == "not_found"
+
+
+def test_cli_reset_wipes_all_sessions(api_client, tmp_path: Path, capsys):
+    """Админская очистка живого теста: без --yes ничего не удаляет, с --yes — все сессии."""
+    from recommender.api.__main__ import main as cli
+
+    db_path = tmp_path / "reset.sqlite3"
+    db = Database(db_path)
+    with db.transaction() as conn:
+        for i in range(3):
+            db.create_session(conn, f"00000000-0000-4000-8000-00000000000{i}", "personal", False, [])
+    db.close()
+    assert cli(["reset", "--db", str(db_path)]) == 1
+    assert cli(["reset", "--db", str(db_path), "--yes"]) == 0
+    assert "Удалено сессий: 3" in capsys.readouterr().out
+    db = Database(db_path)
+    with db.read() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+    db.close()
+
+
+def test_map_and_profile_points_have_z(api_client):
+    """#57: карта трёхмерная — z не теряется в схемах ответа."""
+    points = api_client.get("/api/map", params={"sample": 100}).json()["points"]
+    assert all("z" in p for p in points)
+    sid = api_client.post("/api/sessions", json={"genres": [], "mode": "personal"}).json()["session_id"]
+    card = api_client.post(f"/api/sessions/{sid}/next").json()["card"]
+    body = api_client.post(f"/api/sessions/{sid}/answers", json={"app_id": card["app_id"], "answer": "interesting"})
+    profile_map = body.json()["profile"]["map"]
+    assert "z" in profile_map["profile"] and "z" in profile_map["liked"][0]
 
 
 def test_game_map_etag_changes_with_map_same_day(rec, tmp_path: Path):

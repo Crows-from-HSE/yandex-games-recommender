@@ -54,7 +54,7 @@ describe('мок по контракту', () => {
   it('сессия: жанры → карточки → ответы → результат → понравившиеся', async () => {
     const session = await api.createSession(['race', 'puzzles'])
     expectSchema('Session', session)
-    expect(session.mode).toBe('personal') // random() = 0.1 → personal
+    expect(session.mode).toBe('personal') // по умолчанию — наша модель
     expect(session.manual_mode).toBe(false)
 
     const first = await api.next(session.session_id)
@@ -127,6 +127,17 @@ describe('мок по контракту', () => {
     await expectError(api.answer(session_id, { app_id: 1, answer: 'interesting' }), 409, 'not_shown')
     await expectError(api.result(session_id, { app_id: 1, liked: true }), 409, 'not_shown')
     await expectError(api.createSession(Array(11).fill('race')), 422, 'invalid')
+  })
+
+  it('полный сброс профиля: сессия удаляется, сводка — без неё', async () => {
+    const { session_id } = await api.createSession(['race'])
+    const card = (await api.next(session_id)).card!
+    await api.answer(session_id, { app_id: card.app_id, answer: 'interesting', next: false })
+    expect((await api.stats()).modes.reduce((n, m) => n + m.sessions, 0)).toBe(1)
+    await api.deleteSession(session_id)
+    await expectError(api.sessionState(session_id), 404, 'not_found')
+    expect((await api.stats()).modes.every((m) => m.sessions === 0 && m.cards === 0)).toBe(true)
+    await expectError(api.deleteSession(session_id), 404, 'not_found')
   })
 
   it('сводка живого теста — только сессии со случайным режимом', async () => {

@@ -70,7 +70,7 @@ function Feed({ stand, jury }: { stand: Stand; jury: boolean }) {
       <div className="empty-state">
         <h2>Игры закончились</h2>
         <p>Вы посмотрели всё, что модель смогла подобрать в этой сессии.</p>
-        <button type="button" className="btn btn--primary" onClick={stand.restart}>
+        <button type="button" className="btn btn--primary" onClick={stand.reset}>
           Начать заново
         </button>
       </div>

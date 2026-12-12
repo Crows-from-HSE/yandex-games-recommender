@@ -9,6 +9,8 @@ services:
       DB_PATH: /app/data/app.sqlite3
       FRONTEND_DIST: /app/frontend/dist
       DEMO_URL: ${DEMO_URL:-https://localhost}
+      # personal — наша модель по умолчанию; random — живой тест 50/50 «модель против популярного»
+      SESSION_MODE: ${SESSION_MODE:-personal}
     volumes:
       - artifacts:/app/artifacts:ro
       - db:/app/data

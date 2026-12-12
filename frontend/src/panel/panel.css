@@ -200,8 +200,7 @@
   background: var(--surface-2);
 }
 
-.reasons__bar::after,
-.affinity__bar::after {
+.reasons__bar::after {
   content: '';
   position: absolute;
   left: 50%;
@@ -221,14 +220,18 @@
   transition: width 0.5s, left 0.5s, right 0.5s;
 }
 
-.reasons__fill--up,
-.affinity__fill--up {
+.reasons__fill--up {
   background: var(--yes);
 }
 
-.reasons__fill--down,
-.affinity__fill--down {
+.reasons__fill--down {
   background: var(--no);
+}
+
+/* близость к жанрам — шкала от нуля */
+.affinity__fill {
+  left: 0;
+  background: var(--accent);
 }
 
 .reasons__value,
@@ -327,8 +330,41 @@
   inset: 0;
 }
 
+.game-map__3d {
+  cursor: grab;
+  touch-action: none;
+}
+
+.game-map__3d:active {
+  cursor: grabbing;
+}
+
+.game-map__controls {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 6px;
+}
+
+.game-map__controls button {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgb(27 27 34 / 0.85);
+  font-size: 13px;
+}
+
+.game-map__flat {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .game-map__placeholder {
-  height: 260px;
+  height: 300px;
   margin-top: 10px;
   border-radius: 10px;
   background: #0e0e12;

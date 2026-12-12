@@ -54,6 +54,13 @@ export function createApi(fetchImpl?: (request: Request) => Promise<Response>, b
     map: async (): Promise<GameMap> => unwrap(await client.GET('/api/map')),
     createSession: async (genres: string[], mode?: Mode): Promise<Session> =>
       unwrap(await client.POST('/api/sessions', { body: mode ? { genres, mode } : { genres } })),
+    /** Полный сброс профиля: сессия со всеми ответами и результатами (204, повторно — 404). */
+    deleteSession: async (id: string): Promise<void> => {
+      const { error, response } = await client.DELETE('/api/sessions/{session_id}', { params: session(id) })
+      if (response.ok) return
+      const body = (error ?? {}) as Partial<ApiErrorBody>
+      throw new ApiError(response.status, body.code ?? 'http_error', body.message ?? `Сервер ответил ${response.status}`)
+    },
     sessionState: async (id: string): Promise<SessionState> =>
       unwrap(await client.GET('/api/sessions/{session_id}', { params: session(id) })),
     next: async (id: string): Promise<NextCard> =>

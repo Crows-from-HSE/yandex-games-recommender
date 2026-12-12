@@ -6,10 +6,13 @@ type Props = { src: string | null | undefined; alt?: string; className?: string 
 
 const YANDEX_COVERS = 'https://avatars.mds.yandex.net/'
 
-/** В разработке обложки идут через прокси dev-сервера /covers (там их можно пустить мимо VPN). */
+// Обложки через прокси /covers: в разработке всегда, в сборке — с VITE_COVER_PROXY=1 (локальный запуск с VPN:
+// прокси vite preview забирает их мимо VPN). На стенде браузер берёт их с Яндекса напрямую.
+const COVER_PROXY = import.meta.env.DEV || import.meta.env.VITE_COVER_PROXY === '1'
+
 export function coverSrc(src: string | null | undefined): string | null {
   if (!src) return null
-  return import.meta.env.DEV && src.startsWith(YANDEX_COVERS) ? `/covers/${src.slice(YANDEX_COVERS.length)}` : src
+  return COVER_PROXY && src.startsWith(YANDEX_COVERS) ? `/covers/${src.slice(YANDEX_COVERS.length)}` : src
 }
 
 /** Обложка игры с заглушкой, если картинки нет или она не загрузилась. */

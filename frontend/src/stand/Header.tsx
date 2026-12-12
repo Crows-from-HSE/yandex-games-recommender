@@ -17,6 +17,14 @@ export function Header({ stand, route, go, jury, setJury }: Props) {
   const close = () => menu.current?.removeAttribute('open')
   const liked = stand.profile?.liked_count ?? 0
 
+  const askReset = () => {
+    close()
+    if (window.confirm('Сбросить профиль? Ответы, понравившиеся и результаты игр удалятся, статистика обнулится.')) {
+      go('feed')
+      stand.reset()
+    }
+  }
+
   const pickMode = (mode: Mode) => {
     close()
     go('feed')
@@ -47,6 +55,12 @@ export function Header({ stand, route, go, jury, setJury }: Props) {
         </span>
       )}
 
+      {stand.session && (
+        <button type="button" className="stand__reset" onClick={askReset} title="Сбросить профиль и статистику">
+          <span aria-hidden="true">↺</span> <span className="stand__reset-text">Сбросить</span>
+        </button>
+      )}
+
       <details className="menu" ref={menu}>
         <summary aria-label="Меню">⋯</summary>
         <div className="menu__list">
@@ -70,15 +84,8 @@ export function Header({ stand, route, go, jury, setJury }: Props) {
             <input type="checkbox" checked={jury} onChange={(event) => setJury(event.target.checked)} /> Режим для жюри: сырой вектор
           </label>
           <hr />
-          <button
-            type="button"
-            onClick={() => {
-              close()
-              go('feed')
-              stand.restart()
-            }}
-          >
-            Начать заново
+          <button type="button" onClick={askReset}>
+            Сбросить профиль и статистику
           </button>
         </div>
       </details>
