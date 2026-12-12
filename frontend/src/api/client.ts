@@ -51,7 +51,7 @@ export function createApi(fetchImpl?: (request: Request) => Promise<Response>, b
     genres: async (): Promise<Genre[]> => unwrap(await client.GET('/api/genres')),
     game: async (appId: number): Promise<Card> =>
       unwrap(await client.GET('/api/games/{app_id}', { params: { path: { app_id: appId } } })),
-    map: async (): Promise<GameMap> => unwrap(await client.GET('/api/map')),
+    map: async (): Promise<GameMap> => unwrap(await client.GET('/api/map', { cache: 'no-cache' })),
     createSession: async (genres: string[], mode?: Mode): Promise<Session> =>
       unwrap(await client.POST('/api/sessions', { body: mode ? { genres, mode } : { genres } })),
     /** Полный сброс профиля: сессия со всеми ответами и результатами (204, повторно — 404). */
