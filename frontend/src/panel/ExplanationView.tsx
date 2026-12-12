@@ -1,7 +1,7 @@
 import type { Card, Explanation } from '../api/types'
 import { MiniCover } from '../ui/Cover'
 import { BASIS, GROUP, formatNumber, formatSigned } from '../ui/labels'
-import './panel.css'
+import './ExplanationView.css'
 
 type Props = {
   explanation: Explanation
@@ -115,39 +115,57 @@ export function ExplanationView({ explanation, cardFor, compact = false }: Props
 
       <details className="why__scores">
         <summary>Оценки на каждом шаге</summary>
-        <dl>
-          {scores.formula != null && (
-            <>
-              <dt>Формула (профиль + популярность)</dt>
-              <dd>
-                {formatNumber(scores.formula)}
-                {scores.formula_rank != null && <small> · {formatNumber(scores.formula_rank)}-е место</small>}
-              </dd>
-            </>
-          )}
-          <dt>SASRec</dt>
-          <dd>{scores.sequence == null ? '—' : formatNumber(scores.sequence)}</dd>
-          <dt>Отбор кандидатов</dt>
-          <dd>
-            {formatNumber(scores.candidate_rank)} из {formatNumber(scores.candidates)}
-          </dd>
-          <dt>Реранкер</dt>
-          <dd>{scores.ranker == null ? '— (режим без модели)' : formatNumber(scores.ranker)}</dd>
-          {scores.quality_bonus != null && (
-            <>
-              <dt>Поправка на качество</dt>
-              <dd>{formatSigned(scores.quality_bonus)}</dd>
-            </>
-          )}
-          {scores.diversity_penalty != null && (
-            <>
-              <dt>Штраф за однообразие</dt>
-              <dd>{formatSigned(scores.diversity_penalty)}</dd>
-            </>
-          )}
-          <dt>Итог</dt>
-          <dd>{formatNumber(scores.final)}</dd>
-        </dl>
+        <table className="why__scores-table">
+          <thead>
+            <tr>
+              <th scope="col">Шаг</th>
+              <th scope="col">Значение</th>
+            </tr>
+          </thead>
+          <tbody>
+            {scores.formula != null && (
+              <tr>
+                <th scope="row">Формула (профиль + популярность)</th>
+                <td>
+                  {formatNumber(scores.formula)}
+                  {scores.formula_rank != null && <small> · {formatNumber(scores.formula_rank)}-е место</small>}
+                </td>
+              </tr>
+            )}
+            <tr>
+              <th scope="row">SASRec</th>
+              <td>{scores.sequence == null ? '—' : formatNumber(scores.sequence)}</td>
+            </tr>
+            <tr>
+              <th scope="row">Отбор кандидатов</th>
+              <td>
+                {formatNumber(scores.candidate_rank)} из {formatNumber(scores.candidates)}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Реранкер</th>
+              <td>{scores.ranker == null ? '— (режим без модели)' : formatNumber(scores.ranker)}</td>
+            </tr>
+            {scores.quality_bonus != null && (
+              <tr>
+                <th scope="row">Поправка на качество</th>
+                <td>{formatSigned(scores.quality_bonus)}</td>
+              </tr>
+            )}
+            {scores.diversity_penalty != null && (
+              <tr>
+                <th scope="row">Штраф за однообразие</th>
+                <td>{formatSigned(scores.diversity_penalty)}</td>
+              </tr>
+            )}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">Итог</th>
+              <td>{formatNumber(scores.final)}</td>
+            </tr>
+          </tfoot>
+        </table>
       </details>
     </div>
   )

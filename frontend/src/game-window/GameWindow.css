@@ -4,7 +4,7 @@
   min-height: 0;
   border-radius: 14px;
   overflow: hidden;
-  background: #0f0f12;
+  background: var(--game-frame-bg);
   border: 1px solid var(--line);
 }
 
@@ -18,10 +18,22 @@
 }
 
 .game-window__bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   width: 32px;
   height: 32px;
+  padding: 0;
   border-radius: 8px;
-  font-size: 16px;
+  line-height: 1;
+}
+
+.game-window__bar .game-window__close {
+  width: auto;
+  padding: 0 12px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .game-window__title {
@@ -35,6 +47,9 @@
 }
 
 .game-window__external {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   flex-shrink: 0;
   font-size: 14px;
 }
@@ -43,7 +58,7 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  background: #000;
+  background: var(--game-stage-bg);
 }
 
 .game-window__canvas {
@@ -71,6 +86,7 @@
   gap: 16px;
   padding: 24px;
   text-align: center;
+  color: var(--game-overlay-text);
   background: rgb(10 10 14 / 0.86);
 }
 
@@ -93,7 +109,11 @@
   border-radius: 10px;
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-on);
+}
+
+.game-window__overlay-actions a {
+  color: var(--game-overlay-link);
 }
 
 .game-window__notice {
@@ -109,13 +129,17 @@
   border-radius: 12px;
   background: var(--panel);
   border: 1px solid var(--line);
-  box-shadow: 0 8px 30px rgb(0 0 0 / 0.5);
+  box-shadow: var(--shadow-lg);
   font-size: 14px;
 }
 
 .game-window__notice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 28px;
   height: 28px;
+  padding: 0;
   border-radius: 8px;
 }
 
@@ -144,12 +168,5 @@
 .game-window__yes {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
-}
-
-.game-window__bar .game-window__close {
-  width: auto;
-  padding: 0 12px;
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--accent-on);
 }

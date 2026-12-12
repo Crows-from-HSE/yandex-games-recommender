@@ -1,0 +1,55 @@
+.onboarding {
+  max-width: 860px;
+  margin: 24px auto;
+}
+
+.onboarding h1 {
+  margin: 0 0 8px;
+  font-size: 30px;
+}
+
+.onboarding__lead {
+  max-width: 640px;
+  margin: 0 0 24px;
+  color: var(--muted);
+}
+
+.genre-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.genre {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  text-align: left;
+}
+
+.genre__title {
+  font-weight: 600;
+}
+
+.genre__count {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.genre--on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.onboarding__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}

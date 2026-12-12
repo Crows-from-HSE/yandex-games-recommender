@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Card } from '../api/types'
-import './ui.css'
+import './Cover.css'
 
 type Props = { src: string | null | undefined; alt?: string; className?: string }
 

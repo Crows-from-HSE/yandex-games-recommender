@@ -1,0 +1,76 @@
+.stats {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.stats h1 {
+  margin: 0 0 8px;
+}
+
+.stats__subtitle {
+  margin: 28px 0 10px;
+  font-size: 18px;
+}
+
+.stats__table {
+  width: 100%;
+  margin: 20px 0 8px;
+  border-collapse: collapse;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats__table th,
+.stats__table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  color: var(--text);
+}
+
+.stats__table th[scope='row'] {
+  color: var(--text);
+  font-weight: 500;
+  text-align: left;
+}
+
+.stats__table thead th {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.stats__table thead th:first-child {
+  text-align: left;
+}
+
+.stats__table tbody td {
+  font-weight: 600;
+}
+
+.stats__table tbody tr:nth-child(even) {
+  background: var(--surface-2);
+}
+
+.stats__table tbody tr:last-child th,
+.stats__table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.stats__table--kv {
+  margin-top: 0;
+}
+
+.stats__table--kv th[scope='row'] {
+  width: 52%;
+}
+
+.stats__table--kv thead th,
+.stats__table--kv tbody td {
+  text-align: left;
+}

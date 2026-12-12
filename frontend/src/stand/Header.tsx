@@ -1,8 +1,11 @@
 import { useRef } from 'react'
 import type { Mode } from '../api/types'
+import { MoonIcon, SunIcon } from '../ui/Icons'
 import { MODE } from '../ui/labels'
 import type { Route } from './routing'
+import type { Theme } from './theme'
 import type { Stand } from './useStand'
+import './Header.css'
 
 type Props = {
   stand: Stand
@@ -10,9 +13,11 @@ type Props = {
   go: (route: Route) => void
   jury: boolean
   setJury: (on: boolean) => void
+  theme?: Theme
+  onToggleTheme?: () => void
 }
 
-export function Header({ stand, route, go, jury, setJury }: Props) {
+export function Header({ stand, route, go, jury, setJury, theme = 'light', onToggleTheme }: Props) {
   const menu = useRef<HTMLDetailsElement>(null)
   const close = () => menu.current?.removeAttribute('open')
   const liked = stand.profile?.liked_count ?? 0
@@ -47,6 +52,26 @@ export function Header({ stand, route, go, jury, setJury }: Props) {
         </span>
       )}
 
+      {onToggleTheme && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={theme === 'dark'}
+          aria-label={theme === 'light' ? 'Переключить на тёмную тему' : 'Переключить на светлую тему'}
+          title={theme === 'light' ? 'Светлая тема' : 'Тёмная тема'}
+          className={`theme-switch ${theme === 'dark' ? 'theme-switch--dark' : ''}`}
+          onClick={onToggleTheme}
+        >
+          <span className="theme-switch__thumb" aria-hidden="true" />
+          <span className={`theme-switch__icon ${theme === 'light' ? 'theme-switch__icon--active' : ''}`}>
+            <SunIcon size={15} />
+          </span>
+          <span className={`theme-switch__icon ${theme === 'dark' ? 'theme-switch__icon--active' : ''}`}>
+            <MoonIcon size={15} />
+          </span>
+        </button>
+      )}
+
       <details className="menu" ref={menu}>
         <summary aria-label="Меню">⋯</summary>
         <div className="menu__list">
@@ -56,18 +81,20 @@ export function Header({ stand, route, go, jury, setJury }: Props) {
               key={mode}
               type="button"
               role="menuitemradio"
+              className="menu__radio"
               aria-checked={stand.session?.mode === mode}
               disabled={!stand.session}
               onClick={() => pickMode(mode)}
             >
-              {stand.session?.mode === mode ? '● ' : '○ '}
-              {MODE[mode]}
+              <span className="menu__radio-dot" aria-hidden="true" />
+              <span>{MODE[mode]}</span>
             </button>
           ))}
           <p className="menu__hint">Новая сессия с теми же жанрами. Режим, выбранный вручную, в живой тест не идёт.</p>
           <hr />
           <label className="menu__check">
-            <input type="checkbox" checked={jury} onChange={(event) => setJury(event.target.checked)} /> Режим для жюри: сырой вектор
+            <input type="checkbox" checked={jury} onChange={(event) => setJury(event.target.checked)} />
+            <span>Режим для жюри</span>
           </label>
           <hr />
           <button

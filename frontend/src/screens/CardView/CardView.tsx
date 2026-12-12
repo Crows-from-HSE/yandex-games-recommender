@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import type { Answer, Card } from '../api/types'
-import { Cover } from '../ui/Cover'
-import { formatNumber } from '../ui/labels'
-import './screens.css'
+import type { Answer, Card } from '../../api/types'
+import { Cover } from '../../ui/Cover'
+import { ArrowLeftIcon, ArrowRightIcon, PlayIcon } from '../../ui/Icons'
+import { formatNumber } from '../../ui/labels'
+import './CardView.css'
 
 type Props = {
   card: Card
@@ -92,13 +93,20 @@ export function CardView({ card, position, busy, onAnswer, onPlay }: Props) {
 
       <div className="game-card-view__actions">
         <button type="button" className="btn btn--no" disabled={busy} onClick={() => onAnswer('not_interesting')}>
-          <span className="kbd">←</span> Неинтересно
+          <span className="game-card-view__icon">
+            <ArrowLeftIcon size={17} />
+          </span>
+          <span>Неинтересно</span>
         </button>
         <button type="button" className="btn btn--primary game-card-view__play" disabled={busy} onClick={onPlay}>
-          ▶ Играть
+          <PlayIcon size={16} />
+          <span>Играть</span>
         </button>
         <button type="button" className="btn btn--yes" disabled={busy} onClick={() => onAnswer('interesting')}>
-          Интересно <span className="kbd">→</span>
+          <span>Интересно</span>
+          <span className="game-card-view__icon">
+            <ArrowRightIcon size={17} />
+          </span>
         </button>
       </div>
     </article>

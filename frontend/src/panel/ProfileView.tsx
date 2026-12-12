@@ -1,6 +1,6 @@
 import type { Profile } from '../api/types'
 import { STAGE, formatNumber, formatSigned } from '../ui/labels'
-import './panel.css'
+import './ProfileView.css'
 
 const TOP_GENRES = 8
 
@@ -51,14 +51,24 @@ export function ProfileView({ profile }: { profile: Profile }) {
       {profile.closest_games.length > 0 && (
         <>
           <h4>Что модель считает вашим</h4>
-          <ol className="closest">
-            {profile.closest_games.map((game) => (
-              <li key={game.app_id}>
-                <span>{game.title}</span>
-                <span className="muted">{formatNumber(game.similarity)}</span>
-              </li>
-            ))}
-          </ol>
+          <table className="panel-table panel-table--ranked">
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Игра</th>
+                <th scope="col">Близость</th>
+              </tr>
+            </thead>
+            <tbody>
+              {profile.closest_games.map((game, index) => (
+                <tr key={game.app_id}>
+                  <td>{index + 1}</td>
+                  <td>{game.title}</td>
+                  <td>{formatNumber(game.similarity)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </>
       )}
     </div>

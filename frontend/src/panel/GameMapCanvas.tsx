@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GameMap, Genre, Profile } from '../api/types'
 import { OTHER_COLOR, bounds, ease, genreColors, project } from './mapMath'
-import './panel.css'
+import './GameMapCanvas.css'
 
 type Props = { map: GameMap; profile: Profile | null; genres: Genre[] }
 
@@ -59,10 +59,15 @@ export function GameMapCanvas({ map, profile, genres }: Props) {
     let frame = 0
 
     const draw = (now: number) => {
+      const styles = getComputedStyle(document.documentElement)
+      const likedColor = styles.getPropertyValue('--map-liked').trim()
+      const dislikedColor = styles.getPropertyValue('--map-disliked').trim()
+      const profileColor = styles.getPropertyValue('--map-profile').trim()
+      const strokeColor = styles.getPropertyValue('--map-stroke').trim()
       const t = reduced || !from || !target ? 1 : Math.min((now - started) / MOVE_MS, 1)
       ctx.clearRect(0, 0, width, HEIGHT)
-      for (const p of profile?.map.disliked ?? []) marker(ctx, project(p, box, width, HEIGHT), '#ff6b6b', 4)
-      for (const p of profile?.map.liked ?? []) marker(ctx, project(p, box, width, HEIGHT), '#4ade80', 4.5)
+      for (const p of profile?.map.disliked ?? []) marker(ctx, project(p, box, width, HEIGHT), dislikedColor, 4, strokeColor)
+      for (const p of profile?.map.liked ?? []) marker(ctx, project(p, box, width, HEIGHT), likedColor, 4.5, strokeColor)
       if (target && from) {
         const k = ease(t)
         const current = { x: from.x + (target.x - from.x) * k, y: from.y + (target.y - from.y) * k }
@@ -70,9 +75,9 @@ export function GameMapCanvas({ map, profile, genres }: Props) {
         const pixel = project(current, box, width, HEIGHT)
         ctx.beginPath()
         ctx.arc(pixel.x, pixel.y, 12, 0, Math.PI * 2)
-        ctx.fillStyle = 'rgba(255,255,255,0.12)'
+        ctx.fillStyle = 'rgba(255,255,255,0.14)'
         ctx.fill()
-        marker(ctx, pixel, '#ffffff', 6)
+        marker(ctx, pixel, profileColor, 6, strokeColor)
       } else {
         shownPoint.current = null
       }
@@ -124,12 +129,12 @@ function setup(canvas: HTMLCanvasElement, width: number, height: number) {
   return ctx
 }
 
-function marker(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, color: string, r: number) {
+function marker(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, color: string, r: number, stroke: string) {
   ctx.beginPath()
   ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
   ctx.fillStyle = color
   ctx.fill()
   ctx.lineWidth = 1.5
-  ctx.strokeStyle = '#111116'
+  ctx.strokeStyle = stroke
   ctx.stroke()
 }

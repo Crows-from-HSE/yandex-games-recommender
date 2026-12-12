@@ -1,0 +1,84 @@
+.liked {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.liked h1 {
+  margin: 0 0 16px;
+}
+
+.liked h2 {
+  margin: 32px 0 12px;
+  font-size: 18px;
+}
+
+.liked__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.liked__item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.liked__body {
+  flex: 1;
+}
+
+.liked__body h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.liked__body p {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.history {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history__row {
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.history__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.history__position {
+  width: 24px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.history__title {
+  flex: 1;
+  min-width: 160px;
+  font-weight: 600;
+}
+
+.history__why {
+  padding: 0 12px 12px;
+}

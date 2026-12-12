@@ -1,22 +1,3 @@
-.cover {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: 10px;
-  background: var(--surface-2);
-}
-
-.cover--empty {
-  background: linear-gradient(135deg, var(--surface-2), var(--line));
-}
-
-.cover--mini {
-  width: 64px;
-  flex-shrink: 0;
-  border-radius: 6px;
-}
-
 .btn {
   display: inline-flex;
   align-items: center;
@@ -38,7 +19,7 @@
 .btn--primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-on);
 }
 
 .btn--primary:hover:not(:disabled) {
@@ -53,23 +34,21 @@
 .btn--yes {
   background: var(--yes);
   border-color: var(--yes);
-  color: #0d1f14;
+  color: var(--yes-text);
+}
+
+.btn--yes:hover:not(:disabled) {
+  border-color: var(--yes);
 }
 
 .btn--no {
-  background: var(--surface-2);
+  background: var(--no-bg);
+  border-color: var(--no-bg);
+  color: var(--no-text);
 }
 
-.kbd {
-  display: inline-block;
-  min-width: 22px;
-  padding: 0 5px;
-  border: 1px solid currentColor;
-  border-radius: 5px;
-  font-size: 11px;
-  line-height: 18px;
-  opacity: 0.6;
-  text-align: center;
+.btn--no:hover:not(:disabled) {
+  border-color: var(--no-bg);
 }
 
 .pill {
@@ -95,6 +74,20 @@
   background: var(--warn-soft);
   border-color: transparent;
   color: var(--warn);
+}
+
+.pill--yes {
+  background: var(--yes);
+  border-color: var(--yes);
+  color: var(--yes-text);
+  font-weight: 600;
+}
+
+.pill--no {
+  background: var(--no-bg);
+  border-color: var(--no-bg);
+  color: var(--no-text);
+  font-weight: 600;
 }
 
 .notice {

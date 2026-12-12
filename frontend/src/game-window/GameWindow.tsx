@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { ArrowLeftIcon, CloseIcon, ExternalLinkIcon, ReloadIcon } from '../ui/Icons'
 import { mouseButton, shouldForwardKey, toViewport, wheelPixels, yandexGameUrl, type MouseButton } from './protocol'
 import { useGameBrowser, type BrowserStatus } from './useGameBrowser'
 import './GameWindow.css'
@@ -158,18 +159,20 @@ export function GameWindow({ appId, title, onRate, onClose }: Props) {
       <header className="game-window__bar">
         {onClose && (
           <button type="button" className="game-window__close" onClick={onClose}>
-            ← К карточке
+            <ArrowLeftIcon size={15} />
+            <span>К карточке</span>
           </button>
         )}
         <button type="button" onClick={() => send({ type: 'nav', action: 'back' })} title="Назад" aria-label="Назад">
-          ←
+          <ArrowLeftIcon size={16} />
         </button>
         <button type="button" onClick={() => send({ type: 'nav', action: 'reload' })} title="Обновить" aria-label="Обновить">
-          ⟳
+          <ReloadIcon size={16} />
         </button>
         <span className="game-window__title">{shownTitle || 'Яндекс Игры'}</span>
         <a className="game-window__external" href={yandexGameUrl(appId)} target="_blank" rel="noopener noreferrer">
-          Открыть на Яндекс Играх ↗
+          <span>Открыть на Яндекс Играх</span>
+          <ExternalLinkIcon size={14} />
         </a>
       </header>
 
@@ -212,7 +215,7 @@ export function GameWindow({ appId, title, onRate, onClose }: Props) {
               Открыть у себя ↗
             </a>
             <button type="button" onClick={browser.dismissNotice} aria-label="Скрыть">
-              ×
+              <CloseIcon size={14} />
             </button>
           </div>
         )}

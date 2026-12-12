@@ -1,0 +1,28 @@
+@import './panelShared.css';
+
+.profile__stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile__counts {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.profile__counts b {
+  color: var(--text);
+}
+
+.keywords {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.keyword {
+  color: var(--accent-text);
+}

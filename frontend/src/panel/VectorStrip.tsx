@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Profile } from '../api/types'
 import { formatNumber } from '../ui/labels'
-import './panel.css'
+import './VectorStrip.css'
 
 type Vector = NonNullable<Profile['vector']>
 

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import type { Api } from '../api/client'
-import type { Genre } from '../api/types'
-import { formatNumber } from '../ui/labels'
-import './screens.css'
+import type { Api } from '../../api/client'
+import type { Genre } from '../../api/types'
+import { formatNumber } from '../../ui/labels'
+import './Onboarding.css'
 
 type Props = { api: Api; busy: boolean; onStart: (genres: string[]) => void }
 
