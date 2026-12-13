@@ -50,6 +50,7 @@ DEMO_GENRES = ["race", "puzzles"]
 DEMO_WORDS = ("гонк", "дрифт", "машин", "авто", "bmw", "тачк")  # «интересно» — гонки и игры про машины
 DEMO_CARDS = 4
 LISTED = 7  # сколько мест списка кандидатов показано в ролике «до и после»
+FAR_TITLE = "Три в ряд"  # непохожая игра на карте: про неё говорит реплика c6b
 
 # Цифры итоговой модели — docs/model.pdf, раздел 6 (2 000 игроков, которых модель не видела).
 RESULTS = {
@@ -78,6 +79,11 @@ CUES = {
     "c4": Cue("s2", "Первая половина — про саму игру: описание, жанры и теги."),
     "c5": Cue("s2", "Вторая — про игроков: если играют одни и те же, векторы похожи."),
     "c6": Cue("s2", "Нарисуем все игры на карте: похожие окажутся рядом."),
+    "c6b": Cue(
+        "s2",
+        f"Вот игра про гонки: вокруг неё похожие, а {FAR_TITLE} — далеко.",
+        f"Вот игра про гонки: вокруг неё — похожие, а «{FAR_TITLE}» — далеко.",
+    ),
     "c7": Cue("s3", "Игрок — тоже точка на этой карте: вектор его вкуса."),
     "c8": Cue("s3", "«Интересно» подтягивает вектор к игре, а «неинтересно» — отталкивает."),
     "c9": Cue("s3", "Три ответа — и вектор уже уехал в сторону гонок."),
@@ -115,10 +121,10 @@ CUES = {
 }
 SCENES = ["s1", "s2", "s3", "s4", "s5", "s6", "s7"]
 GAP = 0.35  # пауза между репликами одной сцены
-FADE = 0.5  # переход между сценами: одна гаснет, другая появляется
+FADE = 0.8  # переход между сценами: одна гаснет, другая появляется
 # Сколько секунд сцена идёт до первой реплики и после последней — в это время картинка договаривает сама.
 LEAD = {"s1": 0.5, "s2": 0.4, "s3": 0.4, "s4": 0.4, "s5": 0.4, "s6": 0.4, "s7": 0.4}
-HOLD = {"s1": 2.8, "s2": 2.0, "s3": 1.4, "s4": 1.4, "s5": 1.8, "s6": 1.8, "s7": 2.6}
+HOLD = {"s1": 2.8, "s2": 1.6, "s3": 1.4, "s4": 1.4, "s5": 1.8, "s6": 1.8, "s7": 2.6}
 
 # Признак реранкера → как он называется в ролике.
 FEATURE_LABELS = {
@@ -253,7 +259,7 @@ def model_data(artifacts: Path) -> dict:
         ]
 
     unseen_race = [i for i, g in enumerate(rec.games) if "race" in g["genre_names"] and i not in rec.rows(shown)]
-    far = next(i for i, g in enumerate(rec.games) if g["title"] == "Три в ряд")
+    far = next(i for i, g in enumerate(rec.games) if g["title"] == FAR_TITLE)
 
     # места до ответа и после: показываем верх списка обеих выдач и саму карточку
     old_rank = {rec.games[r]["app_id"]: i + 1 for i, r in enumerate(show_order(rec, before))}
@@ -518,8 +524,11 @@ def video(data: dict, tl: dict, out: Path, fps: int, scale: float, start: float,
         raise SystemExit(f"ffmpeg завершился с кодом {encoder.returncode}")
 
 
-def mux(silent: Path, sound: list[tuple[float, Path, float]], duration: float, out: Path) -> None:
-    """Склеить видео с озвучкой и выровнять громкость."""
+def mux(silent: Path, sound: list[tuple[float, Path, float]], duration: float, limit: float, out: Path) -> None:
+    """Склеить видео с озвучкой (дорожка длиной duration) и выровнять громкость; limit — длина картинки.
+
+    Вместо -shortest длина задана явно: когда видео копируется без перекодирования, а звук длиннее
+    хоть на несколько миллисекунд, ffmpeg 9.1 не завершает склейку (озвучка Светланой висела часами)."""
     out.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [
@@ -542,7 +551,8 @@ def mux(silent: Path, sound: list[tuple[float, Path, float]], duration: float, o
             "192k",
             "-af",
             "loudnorm=I=-16:TP=-1.5:LRA=11",
-            "-shortest",
+            "-t",
+            f"{limit:.6f}",
             "-movflags",
             "+faststart",
             str(out),
@@ -584,7 +594,8 @@ def main() -> None:
         print(f"черновик без звука: {CACHE / 'video.mp4'}")
     else:
         video(data, tl, CACHE / "video.mp4", args.fps, args.scale, 0.0, end)
-        mux(CACHE / "video.mp4", sound, tl["duration"], args.out)
+        # длина картинки — целое число кадров, звук подрезается по ней
+        mux(CACHE / "video.mp4", sound, tl["duration"], max(1, round(end * args.fps)) / args.fps, args.out)
 
 
 if __name__ == "__main__":

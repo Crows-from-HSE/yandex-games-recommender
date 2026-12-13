@@ -124,9 +124,11 @@
     el("i", "mark", e, like ? "✓" : "✕");
     return e;
   };
-  const pill = (parent, html, color) => {
-    const e = el("div", "abs tag", parent, html);
+  // solid — плашка целиком цветная с тёмным текстом: так её видно на тёмном фоне и в массе точек
+  const pill = (parent, html, color, solid = false) => {
+    const e = el("div", solid ? "abs tag solid" : "abs tag", parent, html);
     e.style.borderColor = color;
+    if (solid) e.style.background = color;
     return e;
   };
 
@@ -442,7 +444,10 @@
     });
     const mover = DATA.session.cards[3].id;
     const ringM = ring(vb, 26, C.yellow);
-    const tagM = pill(vb, `<b>${G(mover).title}</b>`, C.yellow);
+    const tagM = pill(vb, `<b>${G(mover).title}</b>`, C.yellow, true);
+    const SHOW_M = atWord("c6b", "Вот") - 0.15; // игра появляется с началом реплики про неё
+    const NEAR_AT = atWord("c6b", "вокруг") - 0.15; // похожие — когда о них говорят
+    const FAR_LINE = atWord("c6b", "рядом") - 0.15; // пунктир к непохожей — с её названием
     const ringsN = DATA.map.near.map(() => ring(vb, 16, C.green));
     const tagsN = DATA.map.near.map((n) =>
       pill(vb, `<b>${G(n.id).title}</b><span>сходство ${fmt(n.sim, 2)}</span>`, C.green),
@@ -455,14 +460,14 @@
       return [MapView.X(m[0]) + 46, top];
     };
     const far = DATA.map.far;
-    const FAR_AT = atWord("c6", "рядом") - 0.25; // непохожая — в самом конце реплики, чтобы её успели прочитать
+    const FAR_AT = FAR_LINE + 0.55; // подпись непохожей — когда пунктир дошёл
     const tagF = pill(vb, `<b>${G(far.id).title}</b><span>сходство ${fmt(far.sim, 2)}</span>`, "#5a5a70");
     overlays.push((ctx, t) => {
       const fade = leaving(t, "s2"); // линии уходят вместе со сценой
       const m = point(mover);
       const x0 = MapView.X(m[0]);
       const y0 = MapView.Y(m[1]);
-      const oN = fade * P(t, atWord("c6", "похожие"), 0.4);
+      const oN = fade * P(t, NEAR_AT, 0.4);
       DATA.map.near.forEach((n, k) => {
         const p = point(n.id);
         const [tx, ty] = tagSpot(k);
@@ -518,9 +523,9 @@
       rise(totalWord, P(t, MAP_AT + 1.3, 0.5));
       legendItems.forEach((e, k) => rise(e, P(t, MAP_AT + 2.0 + k * 0.07, 0.4), 10));
       const m = point(mover);
-      placeRing(ringM, MapView.X(m[0]), MapView.Y(m[1]), P(t, MAP_AT + 1.6, 0.4), 1 + 0.5 * bump(t, MAP_AT + 1.6, 0.8));
-      placeTag(tagM, MapView.X(m[0]), MapView.Y(m[1]), P(t, MAP_AT + 1.7, 0.4), -1, -1, -16, -12);
-      const oN = P(t, atWord("c6", "похожие"), 0.45);
+      placeRing(ringM, MapView.X(m[0]), MapView.Y(m[1]), P(t, SHOW_M, 0.4), 1 + 0.5 * bump(t, SHOW_M, 0.8));
+      placeTag(tagM, MapView.X(m[0]), MapView.Y(m[1]), P(t, SHOW_M + 0.1, 0.4), -1, -1, -16, -12);
+      const oN = P(t, NEAR_AT, 0.45);
       ringsN.forEach((e, k) => {
         const p = point(DATA.map.near[k].id);
         placeRing(e, MapView.X(p[0]), MapView.Y(p[1]), oN);
