@@ -34,6 +34,8 @@ Docker, порты, переменные окружения, тестовые д
 | [docs/precision5.md](docs/precision5.md) | Precision@5 по протоколу ТЗ: размеченные профили, одна команда |
 | [docs/demo.md](docs/demo.md) | сценарий демо на 4 минуты, сбой и восстановление |
 | [docs/hackathon.md](docs/hackathon.md) | задание трека и где выполнено каждое требование |
+| [docs/analytics.pdf](docs/analytics.pdf) | вся аналитика одним файлом: сигналы игроков и их связи, 16 гипотез с проверкой, на чём училась модель |
+| [docs/pitch/](docs/pitch/README.md) | презентация на защиту, план выступления и графики |
 | [docs/model.pdf](docs/model.pdf) | итоговая модель простым языком, с графиками и метриками |
 | [docs/adaptivity.pdf](docs/adaptivity.pdf) | 15 живых сессий на стенде: как выдача подстраивается |
 | [docs/openapi.yaml](docs/openapi.yaml) | контракт API (Swagger UI — `http://localhost:8000/docs`) |

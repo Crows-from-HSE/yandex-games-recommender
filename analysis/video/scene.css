@@ -324,10 +324,10 @@ body {
 
 .tag {
   padding: 10px 16px 11px;
-  border-radius: 12px;
-  background: rgba(22, 22, 29, 0.92);
-  border: 1.5px solid;
-  font-size: 22px;
+  border-radius: 14px;
+  background: #16161d;
+  border: 3px solid;
+  font-size: 24px;
   line-height: 1.25;
   white-space: nowrap;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
@@ -338,8 +338,17 @@ body {
   font-weight: 600;
 }
 
+.tag.solid,
+.tag.solid b {
+  color: #16161d;
+}
+
+.tag.solid span {
+  color: rgba(22, 22, 29, 0.75);
+}
+
 .tag span {
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 500;
   color: var(--muted);
 }
